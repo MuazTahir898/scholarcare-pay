@@ -132,24 +132,55 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             }).encode())
             return
 
+        if self.path == "/api/verify-code":
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length) or "{}")
+            email = str(data.get("email", "")).strip().lower()
+            code_in = str(data.get("code", "")).strip()
+            conn = sqlite3.connect("scholarcare.db")
+            conn.execute("CREATE TABLE IF NOT EXISTS activation_codes (email TEXT PRIMARY KEY, code TEXT)")
+            row = conn.execute("SELECT code FROM activation_codes WHERE email = ?", (email,)).fetchone()
+            conn.close()
+            expected = str(row[0]).strip() if row else str(ACTIVATION_CODES.get(email, "")).strip()
+            valid = bool(code_in and expected and code_in == expected)
+            self.send_response(200 if valid else 400)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"ok": valid, "error": "" if valid else "Invalid activation code. Please check your email and try again."}).encode())
+            return
+
         if self.path == "/api/send-code":
             import urllib.request, urllib.error
             length = int(self.headers.get("Content-Length", 0))
             data = json.loads(self.rfile.read(length) or "{}")
-            email = data.get("email", "").strip().lower()
+            email = str(data.get("email", "")).strip().lower()
             otp = str(random.randint(100000, 999999))
             ACTIVATION_CODES[email] = otp
+            conn = sqlite3.connect("scholarcare.db")
+            conn.execute("CREATE TABLE IF NOT EXISTS activation_codes (email TEXT PRIMARY KEY, code TEXT)")
+            conn.execute("INSERT OR REPLACE INTO activation_codes (email, code) VALUES (?, ?)", (email, otp))
+            conn.commit()
+            conn.close()
             sent_real = False
             err_msg = ""
 
             webhook_url = os.environ.get("GMAIL_WEBHOOK_URL", "").strip()
             resend_key = os.environ.get("RESEND_API_KEY", "").strip()
-            subject = f"ScholarCare Pay Activation Code: {otp}"
-            html_body = f"<h2>ScholarCare Pay Verification</h2><p>Your 6-digit activation code is:</p><h1 style='letter-spacing:4px;color:#4a154b;'>{otp}</h1>"
+            subject = "Verify your ScholarCare Pay account"
+            plain_body = f"Hello,\n\nYour ScholarCare Pay verification code is: {otp}\n\nEnter this 6-digit code in the app to activate your wallet. If you did not request this, you can safely ignore this message.\n\n- ScholarCare Pay Team"
+            html_body = (
+                "<div style='font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:10px;'>"
+                "<h2 style='color:#4a154b;margin-top:0;'>ScholarCare Pay</h2>"
+                "<p style='color:#334155;'>Hello,</p>"
+                "<p style='color:#334155;'>Use the 6-digit verification code below to activate your wallet:</p>"
+                f"<div style='font-size:28px;font-weight:bold;letter-spacing:6px;background:#f8fafc;color:#0f172a;padding:14px;text-align:center;border-radius:8px;margin:16px 0;'>{otp}</div>"
+                "<p style='color:#64748b;font-size:13px;'>If you did not request this code, please ignore this email.</p>"
+                "</div>"
+            )
 
             if webhook_url and email:
                 try:
-                    payload = json.dumps({"to": email, "subject": subject, "html": html_body}).encode("utf-8")
+                    payload = json.dumps({"to": email, "subject": subject, "html": html_body, "body": plain_body, "code": otp}).encode("utf-8")
                     req = urllib.request.Request(
                         webhook_url,
                         data=payload,
@@ -198,10 +229,14 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/register":
             length = int(self.headers.get("Content-Length", 0))
             data = json.loads(self.rfile.read(length) or "{}")
-            email = data.get("email", "").strip().lower()
-            code_in = data.get("code", "").strip()
-            expected = ACTIVATION_CODES.get(email)
-            if expected and code_in != expected:
+            email = str(data.get("email", "")).strip().lower()
+            code_in = str(data.get("code", "")).strip()
+            conn = sqlite3.connect("scholarcare.db")
+            conn.execute("CREATE TABLE IF NOT EXISTS activation_codes (email TEXT PRIMARY KEY, code TEXT)")
+            row = conn.execute("SELECT code FROM activation_codes WHERE email = ?", (email,)).fetchone()
+            conn.close()
+            expected = str(row[0]).strip() if row else str(ACTIVATION_CODES.get(email, "")).strip()
+            if not expected or code_in != expected:
                 self.send_response(400)
                 self.send_header("Content-Type", "application/json")
                 self.end_headers()

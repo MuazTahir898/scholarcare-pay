@@ -528,14 +528,27 @@ async function submitRegStep1() {
     btn.disabled = false;
   }
 }
-function submitRegStep2() {
+async function submitRegStep2() {
   const code = document.getElementById("ob-code").value.trim();
   if (!code || code.length !== 6) return showAuthError("Please enter the 6-digit activation code.");
-  if (!pendingUser.serverCode || code !== pendingUser.serverCode) return showAuthError("Invalid activation code. Please try again.");
-  pendingUser.code = code;
-  hideAllAuthViews();
-  document.getElementById("auth-modal-title").textContent = "Account Role (Step 3 of 3)";
-  document.getElementById("view-reg-3").style.display = "block";
+  showAuthError("");
+  try {
+    const res = await fetch("/api/verify-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: pendingUser.email, code })
+    });
+    const data = await res.json();
+    if (!res.ok || !data.ok) {
+      return showAuthError(data.error || "Invalid activation code. Please try again.");
+    }
+    pendingUser.code = code;
+    hideAllAuthViews();
+    document.getElementById("auth-modal-title").textContent = "Account Role (Step 3 of 3)";
+    document.getElementById("view-reg-3").style.display = "block";
+  } catch (e) {
+    showAuthError("Server connection error while verifying code.");
+  }
 }
 function toggleOrgField() {
   const role = document.getElementById("ob-role").value;
