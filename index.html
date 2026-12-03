@@ -1,0 +1,92 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScholarCare Pay — Mobile Prototype</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <header>
+    <h1>ScholarCare Pay</h1>
+    <p>Two-Way Open Payments Bridge (ETB &harr; USD) &bull; Built by Muaz Tahir Aliyi</p>
+    <span class="badge">Non-Custodial &bull; Interledger / Rafiki Testnet</span>
+  </header>
+
+  <!-- Mode Switcher Tabs -->
+  <div class="tabs">
+    <button class="tab-btn active" id="tab-scholarship" onclick="switchMode('scholarship')">
+      1. Scholarship Fee (ETB &rarr; USD)
+    </button>
+    <button class="tab-btn" id="tab-health" onclick="switchMode('health')">
+      2. Hospital Lab Bill (USD &rarr; ETB)
+    </button>
+  </div>
+
+  <!-- Main Payment Card -->
+  <div class="card">
+    <h2 id="form-title">Step 1: Foreign University Scholarship Fee</h2>
+
+    <label>Sender Wallet Address (Payment Pointer)</label>
+    <div class="pointer-box" id="sender-pointer">$wallet.cbe.et/muaz.tahir</div>
+
+    <label>Receiver Wallet Address (Payment Pointer)</label>
+    <div class="pointer-box" id="receiver-pointer">$wallet.global-uni.edu/scholarship-fees</div>
+
+    <label id="amount-label">University Application Fee (USD)</label>
+    <input type="number" id="amount-input" value="50" min="1" />
+
+    <label>Local Bank / Provider</label>
+    <select id="bank-select">
+      <option value="CBE">Commercial Bank of Ethiopia (CBE)</option>
+      <option value="AWASH">Awash Bank (Partner FSP)</option>
+      <option value="DASHEN">Dashen Bank (Partner FSP)</option>
+    </select>
+
+    <button class="btn btn-primary" onclick="createInvoiceAndQuote()">
+      Get Live FX Quote (Open Payments API)
+    </button>
+
+    <!-- Quote Summary Box -->
+    <div id="quote-box" class="quote-summary hidden">
+      <div class="quote-row"><span>Incoming Invoice:</span> <strong id="q-receive">50.00 USD</strong></div>
+      <div class="quote-row"><span>Live Exchange Rate:</span> <strong id="q-rate">1 USD = 128.50 ETB</strong></div>
+      <div class="quote-row"><span>ILP Micro-Fee (0.4%):</span> <strong id="q-fee">25.70 ETB</strong></div>
+      <div class="quote-row"><span>Total You Pay:</span> <strong id="q-debit">6,450.70 ETB</strong></div>
+      <button class="btn btn-consent" onclick="openConsentModal()">
+        Approve with Bank PIN (GNAP Consent)
+      </button>
+    </div>
+
+    <!-- Instant Receipt Box -->
+    <div id="receipt-box" class="receipt">
+      <h3>&#10004; Payment Settled in 3.8 Seconds!</h3>
+      <p id="receipt-msg"></p>
+      <div class="pointer-box" id="receipt-ref"></div>
+      <button class="btn btn-reset" onclick="resetDemo()">New Transaction</button>
+    </div>
+  </div>
+
+  <!-- Live Open Payments Protocol Log -->
+  <div class="card">
+    <h2>Live Open Payments & Rafiki Protocol Log</h2>
+    <div class="log-box" id="protocol-log">Ready. Select a use case and tap "Get Live FX Quote"...</div>
+  </div>
+
+  <!-- Bank Identity Provider (IdP) PIN Consent Modal -->
+  <div class="modal-overlay" id="consent-modal">
+    <div class="modal">
+      <h3 id="idp-title">CBE Identity Provider (IdP) — GNAP Consent</h3>
+      <p id="idp-desc"></p>
+      <label>Enter 4-Digit Bank Mobile PIN (Demo: 1234)</label>
+      <input type="password" id="pin-input" maxlength="4" placeholder="••••" />
+      <button class="btn btn-primary" onclick="authorizeAndSettle()">Confirm & Stream ILP Packets</button>
+      <button class="btn btn-reset" onclick="closeConsentModal()">Cancel</button>
+    </div>
+  </div>
+
+  <script src="app.js"></script>
+</body>
+</html>
+
