@@ -62,6 +62,30 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if self.path == "/api/delete-account":
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length) or "{}")
+            email = data.get("email", "").strip().lower()
+            pointer = data.get("payment_pointer", "").strip()
+            conn = sqlite3.connect("scholarcare.db")
+            conn.execute("""CREATE TABLE IF NOT EXISTS registered_wallets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                first_name TEXT, last_name TEXT, email TEXT UNIQUE,
+                password TEXT, role TEXT, org_name TEXT,
+                account_number TEXT, payment_pointer TEXT, balance_etb REAL
+            )""")
+            if email:
+                conn.execute("DELETE FROM registered_wallets WHERE email=?", (email,))
+            if pointer:
+                conn.execute("DELETE FROM registered_wallets WHERE payment_pointer=?", (pointer,))
+            conn.commit()
+            conn.close()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"ok": True}).encode())
+            return
+
         if self.path == "/api/login":
             length = int(self.headers.get("Content-Length", 0))
             data = json.loads(self.rfile.read(length) or "{}")

@@ -690,3 +690,58 @@ removeSavedAccount = function(idx, e) {
   localStorage.setItem("sc_saved_accounts", JSON.stringify(list));
   openSavedAccountsView(localStorage.getItem("sc_logged_out") === "true");
 };
+
+// === LOGOUT PERMISSION MESSAGE & DELETE ACCOUNT FEATURE ===
+logoutWallet = function() {
+  injectAuthModal();
+  hideAllAuthViews();
+  const profile = _origGetActiveProfile();
+  if (!profile) {
+    openSavedAccountsView(true);
+    return;
+  }
+  const initials = profile.name.split(" ").map(p => p[0]).join("").slice(0, 2).toUpperCase();
+  document.getElementById("logout-avatar").textContent = initials || "SC";
+  document.getElementById("auth-modal-title").textContent = "Logout Permission";
+  document.getElementById("logout-account-summary").innerHTML =
+    `You are signed in as <b>${profile.name}</b>.<br><br>` +
+    `<span style="color:#0f172a;font-weight:600;">If you come back later, you can sign in again as long as you remember your email and password.</span><br><br>` +
+    `Do you want to log out now?`;
+
+  const box = document.getElementById("view-logout-confirm");
+  box.innerHTML = `
+    <div id="logout-avatar" style="width:54px;height:54px;border-radius:50%;background:#f3e8ff;color:#4a154b;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;margin:0 auto 10px;">${initials || "SC"}</div>
+    <h4 style="margin:0 0 8px;font-size:16px;color:#0f172a;">Log out of your account?</h4>
+    <p style="font-size:13px;color:#334155;margin:0 0 16px;line-height:1.5;">
+      You are signed in as <b>${profile.name}</b>.<br>
+      If you come back later, you can sign in again as long as you remember your email and password.
+    </p>
+    <button onclick="confirmFacebookLogout()" style="width:100%;padding:12px;background:#0d9488;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;margin-bottom:8px;cursor:pointer;">Yes, Log Out</button>
+    <button onclick="deleteCurrentAccount()" style="width:100%;padding:11px;background:#dc2626;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:13px;margin-bottom:8px;cursor:pointer;">Delete Account Permanently</button>
+    <button onclick="closeAuthModal()" style="width:100%;padding:11px;background:#f1f5f9;color:#334155;border:none;border-radius:12px;font-weight:600;font-size:13px;cursor:pointer;">Cancel</button>
+  `;
+  box.style.display = "block";
+  document.getElementById("sc-auth-modal").style.display = "flex";
+};
+
+async function deleteCurrentAccount() {
+  const profile = _origGetActiveProfile();
+  if (!profile) return;
+  const ok = confirm("Are you sure you want to permanently delete this account? You will not be able to recover it.");
+  if (!ok) return;
+
+  try {
+    await fetch("/api/delete-account", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email: profile.email || "", payment_pointer: profile.customPointer || "" })
+    });
+  } catch (e) {}
+
+  const updated = getSavedAccounts().filter(a => a.customPointer !== profile.customPointer);
+  localStorage.setItem("sc_saved_accounts", JSON.stringify(updated));
+  localStorage.removeItem("sc_active_profile");
+  localStorage.setItem("sc_logged_out", "true");
+  openSavedAccountsView(true);
+  showAuthError("Your account has been deleted.");
+}
