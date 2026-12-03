@@ -287,125 +287,113 @@ document.addEventListener('DOMContentLoaded', () => {
   setTimeout(applyCustomProfile, 150);
 });
 
+
 // === INDEPENDENT MULTI-PHONE PROFILE & BALANCE MANAGER ===
 const DEMO_PROFILES = {
   student: {
-    name: 'Muaz Tahir Aliyi',
-    account: '1000482917463',
-    phone: '0923632598',
-    slug: 'muaz.tahir',
+    name: "Muaz Tahir Aliyi",
+    account: "1000482917463",
+    phone: "0923632598",
+    slug: "muaz.tahir",
     balance: 22378.60,
-    labelPrefix: 'CBE Saving'
+    labelPrefix: "CBE Saving"
   },
   receiver: {
-    name: 'JU Hospital Lab Cashier',
-    account: '1000998877665',
-    phone: '0471112233',
-    slug: 'ju.hospital',
+    name: "JU Hospital Lab Cashier",
+    account: "1000998877665",
+    phone: "0471112233",
+    slug: "ju.hospital",
     balance: 145000.00,
-    labelPrefix: 'CBE Merchant'
+    labelPrefix: "CBE Merchant"
   }
 };
 
 function getActiveProfile() {
-  const custom = JSON.parse(localStorage.getItem('scholarcare_custom_profile') || 'null');
+  const custom = JSON.parse(localStorage.getItem("scholarcare_custom_profile") || "null");
   if (custom) return custom;
-  const role = sessionStorage.getItem('scholarcare_role') || 'student';
+  const role = localStorage.getItem("scholarcare_role") || "student";
   return DEMO_PROFILES[role] || DEMO_PROFILES.student;
-}
-
-function saveActiveBalance(newBal) {
-  const custom = JSON.parse(localStorage.getItem('scholarcare_custom_profile') || 'null');
-  if (custom) {
-    custom.balance = newBal;
-    localStorage.setItem('scholarcare_custom_profile', JSON.stringify(custom));
-    return;
-  }
-  const role = sessionStorage.getItem('scholarcare_role') || 'student';
-  sessionStorage.setItem(`scholarcare_bal_${role}`, String(newBal));
 }
 
 function renderActiveProfile() {
   const profile = getActiveProfile();
-  const role = sessionStorage.getItem('scholarcare_role') || 'student';
-  const storedBal = sessionStorage.getItem(`scholarcare_bal_${role}`);
-  const displayBal = (!localStorage.getItem('scholarcare_custom_profile') && storedBal !== null)
-    ? parseFloat(storedBal)
-    : profile.balance;
+  const role = localStorage.getItem("scholarcare_role") || "student";
+  const isCustom = Boolean(localStorage.getItem("scholarcare_custom_profile"));
+  const storedBal = localStorage.getItem(`scholarcare_bal_${role}`);
+  const displayBal = (!isCustom && storedBal !== null) ? parseFloat(storedBal) : profile.balance;
 
-  // 1. Update Account Label & Holder Name
-  const acctEl = document.querySelector('.acct-label');
+  const acctEl = document.querySelector(".acct-label");
   if (acctEl) acctEl.textContent = `${profile.labelPrefix} • ${profile.account}`;
 
-  document.querySelectorAll('*').forEach(el => {
+  document.querySelectorAll("*").forEach(el => {
     if (el.children.length === 0) {
       const txt = el.textContent.trim();
-      if (txt === 'Muaz Tahir Aliyi' || txt === 'JU Hospital Lab Cashier' || el.dataset.holderName === 'true') {
+      if (txt === "Muaz Tahir Aliyi" || txt === "JU Hospital Lab Cashier" || el.dataset.holderName === "true") {
         el.textContent = profile.name;
-        el.dataset.holderName = 'true';
+        el.dataset.holderName = "true";
       }
-      if (txt.includes('$wallet.cbe.et/muaz.tahir') || txt.includes('$wallet.cbe.et/ju.hospital') || el.dataset.pointerNode === 'true') {
+      if (txt.includes("$wallet.cbe.et/muaz.tahir") || txt.includes("$wallet.cbe.et/ju.hospital") || el.dataset.pointerNode === "true") {
         el.textContent = `$wallet.cbe.et/${profile.slug}`;
-        el.dataset.pointerNode = 'true';
+        el.dataset.pointerNode = "true";
       }
     }
   });
 
-  // 2. Update Top Payment Pointer Chip
-  const chipEl = document.querySelector('.pointer-chip');
+  const chipEl = document.querySelector(".pointer-chip");
   if (chipEl) chipEl.innerHTML = `$wallet.cbe.et/${profile.slug} &#128203;`;
 
-  // 3. Update Independent ETB Balance Display
-  const balEl = document.querySelector('.balance-amount') || Array.from(document.querySelectorAll('*')).find(
+  const balEl = document.querySelector(".balance-amount") || Array.from(document.querySelectorAll("*")).find(
     el => el.children.length === 0 && /[\d,]+\.\d{2}\s*ETB/.test(el.textContent.trim())
   );
   if (balEl) {
-    balEl.textContent = `${displayBal.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
+    balEl.textContent = `${displayBal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
   }
 
-  // 4. Update Source Wallet / Bank Dropdown Options
-  const sel = document.getElementById('provider-select');
+  const sel = document.getElementById("provider-select");
   if (sel && sel.options.length >= 4) {
-    sel.options[0].text = `CBE Mobile Banking ($wallet.cbe.et/${profile.slug})`;
-    sel.options[1].text = `CBE Birr Wallet ($wallet.cbebirr.et/${profile.phone})`;
-    sel.options[2].text = `Telebirr SuperApp ($wallet.telebirr.et/${profile.phone})`;
-    sel.options[3].text = `Awash Birr / Bank ($wallet.awashbank.et/${profile.slug})`;
+    const target0 = `CBE Mobile Banking ($wallet.cbe.et/${profile.slug})`;
+    if (sel.options[0].text !== target0) {
+      sel.options[0].text = target0;
+      sel.options[1].text = `CBE Birr Wallet ($wallet.cbebirr.et/${profile.phone})`;
+      sel.options[2].text = `Telebirr SuperApp ($wallet.telebirr.et/${profile.phone})`;
+      sel.options[3].text = `Awash Birr / Bank ($wallet.awashbank.et/${profile.slug})`;
+    }
   }
 
-  // 5. Update Role Button Label
-  const roleBtn = document.getElementById('role-btn');
+  const roleBtn = document.getElementById("role-btn");
   if (roleBtn) {
-    roleBtn.textContent = localStorage.getItem('scholarcare_custom_profile')
-      ? `Custom: ${profile.name.split(' ')[0]}`
-      : (role === 'receiver' ? 'Role: Hospital Cashier (Phone B)' : 'Role: Student (Phone A)');
+    roleBtn.textContent = isCustom
+      ? `Custom: ${profile.name.split(" ")[0]}`
+      : (role === "receiver" ? "Role: Hospital Cashier (Phone B)" : "Role: Student (Phone A)");
   }
 }
 
 toggleDemoRole = function() {
-  localStorage.removeItem('scholarcare_custom_profile');
-  const current = sessionStorage.getItem('scholarcare_role') || 'student';
-  const next = current === 'student' ? 'receiver' : 'student';
-  sessionStorage.setItem('scholarcare_role', next);
+  localStorage.removeItem("scholarcare_custom_profile");
+  const current = localStorage.getItem("scholarcare_role") || "student";
+  const next = current === "student" ? "receiver" : "student";
+  localStorage.setItem("scholarcare_role", next);
   renderActiveProfile();
 };
 
 openAccountSetup = function() {
-  const name = prompt('Enter Account Holder Full Name (e.g., Chara Tolosa):');
+  const name = prompt("Enter Account Holder Full Name (e.g., Chara Tolosa):");
   if (!name || !name.trim()) return;
-  const phone = prompt('Enter Phone Number (for Telebirr / CBE Birr):', '0911223344');
-  const account = prompt('Enter Bank Account Number:', '1000' + Math.floor(100000000 + Math.random() * 900000000));
-  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '.');
-  localStorage.setItem('scholarcare_custom_profile', JSON.stringify({
+  const phone = prompt("Enter Phone Number (for Telebirr / CBE Birr):", "0911223344");
+  const account = prompt("Enter Bank Account Number:", "1000" + Math.floor(100000000 + Math.random() * 900000000));
+  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, ".");
+  localStorage.setItem("scholarcare_custom_profile", JSON.stringify({
     name: name.trim(),
-    account: (account || '1000554433221').trim(),
-    phone: (phone || '0911223344').trim(),
+    account: (account || "1000554433221").trim(),
+    phone: (phone || "0911223344").trim(),
     slug,
     balance: 50000.00,
-    labelPrefix: 'CBE Saving'
+    labelPrefix: "CBE Saving"
   }));
   renderActiveProfile();
 };
 
-// Re-apply active phone profile whenever tabs or server responses update the DOM
-setInterval(renderActiveProfile, 600);
-document.addEventListener('DOMContentLoaded', renderActiveProfile);
+document.addEventListener("DOMContentLoaded", () => {
+  renderActiveProfile();
+  setTimeout(renderActiveProfile, 350);
+});
