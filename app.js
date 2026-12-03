@@ -462,18 +462,93 @@ function confirmFacebookLogout() {
   localStorage.removeItem("sc_active_profile");
   openSavedAccountsView(true);
 }
+(function initInteractiveTouch() {
+  if (window.__scTouchReady) return;
+  window.__scTouchReady = true;
+  const style = document.createElement("style");
+  style.textContent = `
+    @keyframes scRippleAnim {
+      0% { transform: translate(-50%, -50%) scale(0.2); opacity: 0.75; }
+      100% { transform: translate(-50%, -50%) scale(2.8); opacity: 0; }
+    }
+    .sc-touch-ripple {
+      position: fixed;
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      pointer-events: none;
+      z-index: 99999;
+      background: radial-gradient(circle, rgba(20,184,166,0.45) 0%, rgba(74,21,75,0.25) 60%, transparent 100%);
+      animation: scRippleAnim 0.65s ease-out forwards;
+    }
+    .sc-pill-btn {
+      transition: transform 0.15s ease, background 0.2s ease, box-shadow 0.2s ease;
+    }
+    .sc-pill-btn:active {
+      transform: scale(0.96);
+    }
+  `;
+  document.head.appendChild(style);
+  const spawnRipple = (x, y) => {
+    const r = document.createElement("div");
+    r.className = "sc-touch-ripple";
+    r.style.left = x + "px";
+    r.style.top = y + "px";
+    document.body.appendChild(r);
+    setTimeout(() => r.remove(), 700);
+  };
+  document.addEventListener("pointerdown", e => spawnRipple(e.clientX, e.clientY), { passive: true });
+})();
+
 function openSavedAccountsView(lockedOut) {
   injectAuthModal();
   hideAllAuthViews();
-  document.getElementById("auth-modal-title").textContent = "ScholarCare Pay — Accounts";
+  const accounts = getSavedAccounts();
+  const lastName = localStorage.getItem("sc_last_user_name") || (accounts[0] && accounts[0].name) || "";
+  const firstName = lastName ? lastName.split(" ")[0] : "";
+
+  document.getElementById("auth-modal-title").textContent = firstName
+    ? `Welcome back, ${firstName}!`
+    : "Welcome to ScholarCare Pay";
   document.getElementById("auth-close-btn").style.display = lockedOut ? "none" : "block";
+
   const container = document.getElementById("saved-accounts-list");
   container.innerHTML = "";
-  getSavedAccounts().forEach(acc => {
+
+  // Interactive App Introduction Banner
+  const introBox = document.createElement("div");
+  introBox.style.cssText = "background:linear-gradient(135deg,#f8fafc 0%,#f0fdfa 100%);border:1px solid #ccfbf1;border-radius:14px;padding:12px;margin-bottom:12px;";
+  introBox.innerHTML = `
+    <div style="font-size:12.5px;color:#1e293b;line-height:1.45;margin-bottom:10px;">
+      ${firstName
+        ? `Good to see you again, <b>${lastName}</b>. Tap your saved wallet below to jump right back in, or switch accounts anytime.`
+        : `<b>ScholarCare Open Payments</b> connects Ethiopian students and patients to instant global scholarship fee transfers and local hospital care in ETB & USD.`}
+    </div>
+    <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+      <button type="button" class="sc-pill-btn" data-tip="Pay foreign university tuition & application fees directly in USD from your ETB wallet using Open Payments." style="flex:1;min-width:110px;padding:7px 8px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#4a154b;font-size:11px;font-weight:700;cursor:pointer;">🎓 Global Scholarships</button>
+      <button type="button" class="sc-pill-btn" data-tip="Settle clinic & hospital bills in Jimma and across Ethiopia instantly via BirrStream Open Payments." style="flex:1;min-width:110px;padding:7px 8px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#0d9488;font-size:11px;font-weight:700;cursor:pointer;">🏥 Hospital Care</button>
+    </div>
+    <div id="sc-intro-tip" style="font-size:11.5px;color:#0f766e;background:#ffffff;padding:8px 10px;border-radius:8px;border:1px dashed #99f6e4;">
+      👆 Tap either option above to preview how ScholarCare Pay works.
+    </div>
+  `;
+  introBox.querySelectorAll(".sc-pill-btn").forEach(btn => {
+    btn.onclick = () => {
+      const tip = introBox.querySelector("#sc-intro-tip");
+      tip.textContent = btn.getAttribute("data-tip");
+      introBox.querySelectorAll(".sc-pill-btn").forEach(b => b.style.background = "#fff");
+      btn.style.background = "#f0fdfa";
+    };
+  });
+  container.appendChild(introBox);
+
+  accounts.forEach(acc => {
     const row = document.createElement("div");
-    row.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #cbd5e1;border-radius:12px;cursor:pointer;background:#f8fafc;";
-    row.innerHTML = `<div><div style="font-weight:700;font-size:14px;color:#0f172a;">${acc.name}</div><div style="font-size:11px;color:#0d9488;">${acc.customPointer}</div><div style="font-size:11px;color:#64748b;">${acc.email || acc.labelPrefix}</div></div><span style="background:#4a154b;color:#fff;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:700;">Log In</span>`;
+    row.className = "sc-pill-btn";
+    row.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #cbd5e1;border-radius:12px;cursor:pointer;background:#f8fafc;margin-bottom:8px;";
+    row.innerHTML = `<div><div style="font-weight:700;font-size:14px;color:#0f172a;">Welcome, ${acc.name}</div><div style="font-size:11px;color:#0d9488;">${acc.customPointer}</div><div style="font-size:11px;color:#64748b;">${acc.email || acc.labelPrefix}</div></div><span style="background:#4a154b;color:#fff;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:700;">Continue →</span>`;
     row.onclick = () => {
+      localStorage.setItem("sc_last_user_name", acc.name);
       localStorage.setItem("sc_active_profile", JSON.stringify(acc));
       document.getElementById("auth-close-btn").style.display = "block";
       closeAuthModal();
