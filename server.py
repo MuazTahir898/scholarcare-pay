@@ -62,6 +62,52 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if self.path == "/api/login":
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length) or "{}")
+            email = data.get("email", "").strip().lower()
+            password = data.get("password", "")
+            conn = sqlite3.connect("scholarcare.db")
+            cur = conn.cursor()
+            cur.execute("""CREATE TABLE IF NOT EXISTS registered_wallets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                first_name TEXT, last_name TEXT, email TEXT UNIQUE,
+                password TEXT, role TEXT, org_name TEXT,
+                account_number TEXT, payment_pointer TEXT, balance_etb REAL
+            )""")
+            cur.execute(
+                "SELECT first_name, last_name, role, org_name, account_number, payment_pointer, balance_etb FROM registered_wallets WHERE email=? AND password=?",
+                (email, password)
+            )
+            row = cur.fetchone()
+            conn.close()
+            if not row:
+                self.send_response(401)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"ok": False, "error": "Invalid email or password"}).encode())
+                return
+            fname, lname, role, org_name, account, pointer, bal = row
+            full_name = f"{fname} {lname}"
+            display_name = f"{org_name} ({full_name})" if role in ("hospital", "university") and org_name else full_name
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({
+                "ok": True,
+                "profile": {
+                    "name": display_name,
+                    "account": account,
+                    "phone": email.split("@")[0],
+                    "slug": pointer.split("/")[-1],
+                    "customPointer": pointer,
+                    "balance": bal,
+                    "labelPrefix": "CBE Hospital Merchant" if role == "hospital" else ("Global Uni USD/ETB" if role == "university" else "CBE Wallet"),
+                    "roleType": role
+                }
+            }).encode())
+            return
+
         if self.path == "/api/send-code":
             length = int(self.headers.get("Content-Length", 0))
             data = json.loads(self.rfile.read(length) or "{}")
