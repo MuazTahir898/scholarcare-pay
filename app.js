@@ -666,3 +666,27 @@ document.addEventListener("DOMContentLoaded", () => {
     openSavedAccountsView(true);
   }
 });
+
+// === SOLID LOGOUT SCREEN & UNRESTRICTED ACCOUNT REMOVAL ===
+const _baseOpenSaved = openSavedAccountsView;
+openSavedAccountsView = function(lockedOut) {
+  _baseOpenSaved(lockedOut);
+  const modal = document.getElementById("sc-auth-modal");
+  if (modal) {
+    modal.style.background = lockedOut
+      ? "linear-gradient(160deg, #311042 0%, #1e1b4b 55%, #0f766e 100%)"
+      : "rgba(15,23,42,0.92)";
+  }
+  const titleEl = document.getElementById("auth-modal-title");
+  if (titleEl && lockedOut) {
+    titleEl.textContent = "You Are Logged Out";
+  }
+};
+
+removeSavedAccount = function(idx, e) {
+  e.stopPropagation();
+  const list = getSavedAccounts();
+  list.splice(idx, 1);
+  localStorage.setItem("sc_saved_accounts", JSON.stringify(list));
+  openSavedAccountsView(localStorage.getItem("sc_logged_out") === "true");
+};
