@@ -620,3 +620,15 @@ document.addEventListener("DOMContentLoaded", () => {
     }
   }, 500);
 });
+
+function logoutWallet() {
+  localStorage.removeItem("scholarcare_custom_profile");
+  localStorage.removeItem("scholarcare_onboarded");
+  localStorage.removeItem("scholarcare_role");
+  if (typeof openAccountSetup === "function") {
+    openAccountSetup();
+    if (typeof showLoginTab === "function") showLoginTab();
+  } else {
+    location.reload();
+  }
+}
