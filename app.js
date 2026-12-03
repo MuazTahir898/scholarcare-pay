@@ -251,77 +251,58 @@ function toggleDemoRole() {
   }
 }
 
-function applyCustomProfile() {
-  const saved = localStorage.getItem('scholarcare_user');
-  if (!saved) return;
-  const user = JSON.parse(saved);
-  document.querySelectorAll('*').forEach(el => {
-    if (el.children.length === 0 && el.textContent.trim() === 'Muaz Tahir Aliyi') {
-      el.textContent = user.name;
-    }
-  });
-  const acctEl = document.querySelector('.acct-label');
-  const chipEl = document.querySelector('.pointer-chip');
-  if (acctEl) acctEl.textContent = `CBE Saving • ${user.account}`;
-  if (chipEl) chipEl.innerHTML = `${user.pointer} &#128203;`;
-}
-
-function openAccountSetup() {
-  const name = prompt('Enter your Full Name (e.g., Chara Tolosa):');
-  if (!name || !name.trim()) return;
-  const account = prompt('Enter your Account or Phone Number:', '1000' + Math.floor(100000000 + Math.random() * 900000000));
-  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '.');
-  const pointer = `$wallet.cbe.et/${slug}`;
-  localStorage.setItem('scholarcare_user', JSON.stringify({
-    name: name.trim(),
-    account: (account || '1000482917463').trim(),
-    pointer
-  }));
-  applyCustomProfile();
-  if (typeof logProtocol === 'function') {
-    logProtocol('ACCOUNT_OPENED', { holder: name.trim(), paymentPointer: pointer });
-  }
-}
-
-document.addEventListener('DOMContentLoaded', () => {
-  setTimeout(applyCustomProfile, 150);
-});
-
-
-// === INDEPENDENT MULTI-PHONE PROFILE & BALANCE MANAGER ===
-const DEMO_PROFILES = {
-  student: {
+// === SCHOLARCAREPAY AUTH, FACEBOOK-STYLE LOGOUT & 3-STEP REGISTRATION ===
+const DEFAULT_WALLETS = [
+  {
     name: "Muaz Tahir Aliyi",
+    email: "muaztehir@gmail.com",
     account: "1000482917463",
     phone: "0923632598",
     slug: "muaz.tahir",
+    customPointer: "$wallet.cbe.et/muaz.tahir",
     balance: 22378.60,
-    labelPrefix: "CBE Saving"
+    labelPrefix: "CBE Student Saving",
+    roleType: "student"
   },
-  receiver: {
+  {
     name: "JU Hospital Lab Cashier",
+    email: "cashier@juhospital.et",
     account: "1000998877665",
     phone: "0471112233",
     slug: "ju.hospital",
+    customPointer: "$wallet.cbe.et/ju.hospital",
     balance: 145000.00,
-    labelPrefix: "CBE Merchant"
+    labelPrefix: "CBE Hospital Merchant",
+    roleType: "hospital"
   }
-};
+];
+
+function getSavedAccounts() {
+  const list = JSON.parse(localStorage.getItem("sc_saved_accounts") || "null");
+  if (!list || !Array.isArray(list) || list.length === 0) {
+    localStorage.setItem("sc_saved_accounts", JSON.stringify(DEFAULT_WALLETS));
+    return DEFAULT_WALLETS;
+  }
+  return list;
+}
+
+function saveAccountToDevice(profile) {
+  const list = getSavedAccounts();
+  const idx = list.findIndex(u => u.customPointer === profile.customPointer || (profile.email && u.email === profile.email));
+  if (idx >= 0) list[idx] = profile;
+  else list.unshift(profile);
+  localStorage.setItem("sc_saved_accounts", JSON.stringify(list));
+  localStorage.setItem("sc_active_profile", JSON.stringify(profile));
+}
 
 function getActiveProfile() {
-  const custom = JSON.parse(localStorage.getItem("scholarcare_custom_profile") || "null");
-  if (custom) return custom;
-  const role = localStorage.getItem("scholarcare_role") || "student";
-  return DEMO_PROFILES[role] || DEMO_PROFILES.student;
+  const active = JSON.parse(localStorage.getItem("sc_active_profile") || "null");
+  return active || getSavedAccounts()[0];
 }
 
 function renderActiveProfile() {
   const profile = getActiveProfile();
-  const role = localStorage.getItem("scholarcare_role") || "student";
-  const isCustom = Boolean(localStorage.getItem("scholarcare_custom_profile"));
-  const storedBal = localStorage.getItem(`scholarcare_bal_${role}`);
-  const displayBal = (!isCustom && storedBal !== null) ? parseFloat(storedBal) : profile.balance;
-
+  if (!profile) return;
   const acctEl = document.querySelector(".acct-label");
   if (acctEl) acctEl.textContent = `${profile.labelPrefix} • ${profile.account}`;
 
@@ -333,25 +314,25 @@ function renderActiveProfile() {
         el.dataset.holderName = "true";
       }
       if (txt.includes("$wallet.cbe.et/muaz.tahir") || txt.includes("$wallet.cbe.et/ju.hospital") || el.dataset.pointerNode === "true") {
-        el.textContent = `$wallet.cbe.et/${profile.slug}`;
+        el.textContent = profile.customPointer;
         el.dataset.pointerNode = "true";
       }
     }
   });
 
   const chipEl = document.querySelector(".pointer-chip");
-  if (chipEl) chipEl.innerHTML = `$wallet.cbe.et/${profile.slug} &#128203;`;
+  if (chipEl) chipEl.innerHTML = `${profile.customPointer} &#128203;`;
 
   const balEl = document.querySelector(".balance-amount") || Array.from(document.querySelectorAll("*")).find(
     el => el.children.length === 0 && /[\d,]+\.\d{2}\s*ETB/.test(el.textContent.trim())
   );
   if (balEl) {
-    balEl.textContent = `${displayBal.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
+    balEl.textContent = `${Number(profile.balance).toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
   }
 
   const sel = document.getElementById("provider-select");
   if (sel && sel.options.length >= 4) {
-    const target0 = `CBE Mobile Banking ($wallet.cbe.et/${profile.slug})`;
+    const target0 = `CBE Mobile Banking (${profile.customPointer})`;
     if (sel.options[0].text !== target0) {
       sel.options[0].text = target0;
       sel.options[1].text = `CBE Birr Wallet ($wallet.cbebirr.et/${profile.phone})`;
@@ -359,105 +340,85 @@ function renderActiveProfile() {
       sel.options[3].text = `Awash Birr / Bank ($wallet.awashbank.et/${profile.slug})`;
     }
   }
-
-  const roleBtn = document.getElementById("role-btn");
-  if (roleBtn) {
-    roleBtn.textContent = isCustom
-      ? `Custom: ${profile.name.split(" ")[0]}`
-      : (role === "receiver" ? "Role: Hospital Cashier (Phone B)" : "Role: Student (Phone A)");
-  }
 }
 
-toggleDemoRole = function() {
-  localStorage.removeItem("scholarcare_custom_profile");
-  const current = localStorage.getItem("scholarcare_role") || "student";
-  const next = current === "student" ? "receiver" : "student";
-  localStorage.setItem("scholarcare_role", next);
-  renderActiveProfile();
-};
-
-openAccountSetup = function() {
-  const name = prompt("Enter Account Holder Full Name (e.g., Chara Tolosa):");
-  if (!name || !name.trim()) return;
-  const phone = prompt("Enter Phone Number (for Telebirr / CBE Birr):", "0911223344");
-  const account = prompt("Enter Bank Account Number:", "1000" + Math.floor(100000000 + Math.random() * 900000000));
-  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, ".");
-  localStorage.setItem("scholarcare_custom_profile", JSON.stringify({
-    name: name.trim(),
-    account: (account || "1000554433221").trim(),
-    phone: (phone || "0911223344").trim(),
-    slug,
-    balance: 50000.00,
-    labelPrefix: "CBE Saving"
-  }));
-  renderActiveProfile();
-};
-
-document.addEventListener("DOMContentLoaded", () => {
-  renderActiveProfile();
-  setTimeout(renderActiveProfile, 350);
-});
-
-// === 3-STEP ONBOARDING, EMAIL ACTIVATION & ROLE WALLET GENERATOR ===
-function injectOnboardingModal() {
-  if (document.getElementById("sc-onboard-modal")) return;
+function injectAuthModal() {
+  if (document.getElementById("sc-auth-modal")) return;
   const modal = document.createElement("div");
-  modal.id = "sc-onboard-modal";
-  modal.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.88);z-index:9999;display:none;align-items:center;justify-content:center;padding:16px;overflow-y:auto;";
+  modal.id = "sc-auth-modal";
+  modal.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.92);z-index:9999;display:none;align-items:center;justify-content:center;padding:16px;overflow-y:auto;";
+  const inp = "width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:8px;";
+  const lbl = "display:block;font-size:12px;font-weight:600;margin-bottom:4px;";
   modal.innerHTML = `
-    <div style="background:#fff;color:#1e293b;width:100%;max-width:410px;border-radius:18px;padding:22px;box-shadow:0 20px 40px rgba(0,0,0,0.35);font-family:system-ui,sans-serif;">
-      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+    <div style="background:#fff;color:#1e293b;width:100%;max-width:410px;border-radius:18px;padding:22px;box-shadow:0 20px 40px rgba(0,0,0,0.4);font-family:system-ui,sans-serif;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;">
         <div>
-          <span style="font-size:11px;font-weight:700;color:#0d9488;text-transform:uppercase;letter-spacing:0.5px;">ScholarCare Open Payments</span>
-          <h3 id="ob-title" style="margin:2px 0 0;font-size:18px;color:#311042;">Create Your Wallet (Step 1 of 3)</h3>
+          <span style="font-size:11px;font-weight:700;color:#0d9488;text-transform:uppercase;">ScholarCare Open Payments</span>
+          <h3 id="auth-modal-title" style="margin:2px 0 0;font-size:18px;color:#311042;">Saved Wallets</h3>
         </div>
-        <button onclick="closeOnboarding()" style="background:#f1f5f9;border:none;border-radius:50%;width:30px;height:30px;font-weight:bold;cursor:pointer;">✕</button>
+        <button id="auth-close-btn" onclick="closeAuthModal()" style="background:#f1f5f9;border:none;border-radius:50%;width:30px;height:30px;font-weight:bold;cursor:pointer;">✕</button>
+      </div>
+      <div id="auth-err" style="display:none;background:#fee2e2;color:#b91c1c;padding:9px 12px;border-radius:8px;font-size:12px;margin-bottom:10px;font-weight:600;"></div>
+
+      <div id="view-logout-confirm" style="display:none;text-align:center;padding:8px 0;">
+        <div id="logout-avatar" style="width:54px;height:54px;border-radius:50%;background:#f3e8ff;color:#4a154b;font-weight:800;font-size:20px;display:flex;align-items:center;justify-content:center;margin:0 auto 10px;">MT</div>
+        <h4 style="margin:0 0 6px;font-size:16px;color:#0f172a;">Log out of your account?</h4>
+        <p id="logout-account-summary" style="font-size:13px;color:#475569;margin:0 0 16px;line-height:1.45;"></p>
+        <button onclick="confirmFacebookLogout()" style="width:100%;padding:12px;background:#dc2626;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;margin-bottom:8px;cursor:pointer;">Log Out</button>
+        <button onclick="closeAuthModal()" style="width:100%;padding:11px;background:#f1f5f9;color:#334155;border:none;border-radius:12px;font-weight:600;font-size:13px;cursor:pointer;">Cancel (Stay Logged In)</button>
       </div>
 
-      <div id="ob-err" style="display:none;background:#fee2e2;color:#b91c1c;padding:8px 12px;border-radius:8px;font-size:12px;margin-bottom:10px;"></div>
-
-      <div id="ob-step-1">
-        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">First Name</label>
-        <input id="ob-fname" type="text" placeholder="e.g. Muaz" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:10px;" />
-
-        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Last Name</label>
-        <input id="ob-lname" type="text" placeholder="e.g. Tahir" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:10px;" />
-
-        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Email Address (for Activation Code)</label>
-        <input id="ob-email" type="email" placeholder="name@example.com" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:10px;" />
-
-        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Create Password</label>
-        <input id="ob-pass" type="password" placeholder="Minimum 4 characters" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:10px;" />
-
-        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Re-enter Password</label>
-        <input id="ob-pass2" type="password" placeholder="Re-enter password" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:14px;" />
-
-        <button id="ob-send-btn" onclick="submitStep1()" style="width:100%;padding:12px;background:#4a154b;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;cursor:pointer;">Send Email Activation Code →</button>
+      <div id="view-saved-accounts" style="display:none;">
+        <p style="font-size:12px;color:#64748b;margin:0 0 10px;">Tap a saved wallet below to log back in, or create a new one:</p>
+        <div id="saved-accounts-list" style="display:flex;flex-direction:column;gap:8px;margin-bottom:14px;"></div>
+        <button onclick="openLoginView()" style="width:100%;padding:11px;background:#0d9488;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:13px;margin-bottom:8px;cursor:pointer;">Log Into Another Account (Email & Password)</button>
+        <button onclick="openRegisterStep1()" style="width:100%;padding:11px;background:#4a154b;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:13px;cursor:pointer;">+ Create New Account</button>
       </div>
 
-      <div id="ob-step-2" style="display:none;">
+      <div id="view-email-login" style="display:none;">
+        <label style="${lbl}">Email Address</label>
+        <input id="login-email" type="email" placeholder="name@example.com" style="${inp}" />
+        <label style="${lbl}">Password</label>
+        <input id="login-pass" type="password" placeholder="Enter your password" style="${inp}" />
+        <button onclick="submitExistingLogin()" style="width:100%;padding:12px;background:#0d9488;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;margin-bottom:8px;cursor:pointer;">Log In ✓</button>
+        <button onclick="openSavedAccountsView(false)" style="width:100%;padding:10px;background:#f1f5f9;color:#334155;border:none;border-radius:12px;font-weight:600;font-size:12px;cursor:pointer;">← Back</button>
+      </div>
+
+      <div id="view-reg-1" style="display:none;">
+        <label style="${lbl}">First Name *</label>
+        <input id="ob-fname" type="text" placeholder="e.g. Muaz" style="${inp}" />
+        <label style="${lbl}">Last Name *</label>
+        <input id="ob-lname" type="text" placeholder="e.g. Tahir" style="${inp}" />
+        <label style="${lbl}">Email Address (Activation Code Sent Here) *</label>
+        <input id="ob-email" type="email" placeholder="name@example.com" style="${inp}" />
+        <label style="${lbl}">Create Password (min 6 characters) *</label>
+        <input id="ob-pass" type="password" placeholder="Enter password" style="${inp}" />
+        <label style="${lbl}">Re-enter Password *</label>
+        <input id="ob-pass2" type="password" placeholder="Re-enter exact same password" style="${inp}" />
+        <button id="ob-send-btn" onclick="submitRegStep1()" style="width:100%;padding:12px;background:#4a154b;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;margin-bottom:8px;cursor:pointer;">Send Email Activation Code →</button>
+        <button onclick="openSavedAccountsView(false)" style="width:100%;padding:10px;background:#f1f5f9;color:#334155;border:none;border-radius:12px;font-weight:600;font-size:12px;cursor:pointer;">← Back</button>
+      </div>
+
+      <div id="view-reg-2" style="display:none;">
         <div id="ob-email-notice" style="background:#f0fdfa;border:1px solid #99f6e4;color:#115e59;padding:10px;border-radius:10px;font-size:12px;margin-bottom:12px;"></div>
-        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Enter 6-Digit Activation Code</label>
-        <input id="ob-code" type="text" maxlength="6" placeholder="123456" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-size:18px;letter-spacing:4px;text-align:center;margin-bottom:14px;" />
-
-        <button onclick="submitStep2()" style="width:100%;padding:12px;background:#0d9488;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;cursor:pointer;">Verify Email & Continue →</button>
+        <label style="${lbl}">Enter 6-Digit Email Activation Code *</label>
+        <input id="ob-code" type="text" maxlength="6" placeholder="000000" style="${inp}font-size:18px;letter-spacing:4px;text-align:center;" />
+        <button onclick="submitRegStep2()" style="width:100%;padding:12px;background:#0d9488;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;cursor:pointer;">Verify Activation Code →</button>
       </div>
 
-      <div id="ob-step-3" style="display:none;">
-        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Select Your Role / Account Type</label>
-        <select id="ob-role" onchange="toggleOrgField()" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:12px;background:#fff;">
-          <option value="student">Student (Scholarship & Tuition Payer)</option>
-          <option value="patient">Patient (Medical & Healthcare Payer)</option>
-          <option value="hospital">Hospital / Clinic (Healthcare Receiver)</option>
-          <option value="university">Foreign University (Global Tuition Receiver)</option>
+      <div id="view-reg-3" style="display:none;">
+        <label style="${lbl}">Select Account Role *</label>
+        <select id="ob-role" onchange="toggleOrgField()" style="${inp}background:#fff;">
+          <option value="student">Student</option>
+          <option value="patient">Patient</option>
+          <option value="hospital">Hospital</option>
+          <option value="university">Foreign University</option>
         </select>
-
-        <div id="ob-org-wrap" style="display:none;margin-bottom:12px;">
-          <label id="ob-org-label" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Organization Name</label>
-          <input id="ob-org-name" type="text" placeholder="Enter official institution name" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;" />
+        <div id="ob-org-wrap" style="display:none;margin-bottom:10px;">
+          <label id="ob-org-label" style="${lbl}">Institution Name *</label>
+          <input id="ob-org-name" type="text" placeholder="Enter official name" style="${inp}" />
         </div>
-
-        <button onclick="finishWalletGeneration()" style="width:100%;padding:12px;background:#4a154b;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;cursor:pointer;">Generate My Open Payments Wallet ✓</button>
+        <button onclick="finishWalletGeneration()" style="width:100%;padding:12px;background:#4a154b;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;cursor:pointer;">Complete & Generate Wallet ✓</button>
       </div>
     </div>
   `;
@@ -465,108 +426,130 @@ function injectOnboardingModal() {
 }
 
 let pendingUser = {};
-
-function showObError(msg) {
-  const err = document.getElementById("ob-err");
+function showAuthError(msg) {
+  const err = document.getElementById("auth-err");
   err.textContent = msg;
   err.style.display = msg ? "block" : "none";
 }
-
-function openAccountSetup() {
-  injectOnboardingModal();
-  showObError("");
-  document.getElementById("ob-step-1").style.display = "block";
-  document.getElementById("ob-step-2").style.display = "none";
-  document.getElementById("ob-step-3").style.display = "none";
-  document.getElementById("ob-title").textContent = "Create Your Wallet (Step 1 of 3)";
-  document.getElementById("sc-onboard-modal").style.display = "flex";
+function hideAllAuthViews() {
+  ["view-logout-confirm", "view-saved-accounts", "view-email-login", "view-reg-1", "view-reg-2", "view-reg-3"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.style.display = "none";
+  });
+  showAuthError("");
 }
-
-function closeOnboarding() {
-  const m = document.getElementById("sc-onboard-modal");
+function closeAuthModal() {
+  const m = document.getElementById("sc-auth-modal");
   if (m) m.style.display = "none";
 }
-
-async function submitStep1() {
+function logoutWallet() {
+  injectAuthModal();
+  hideAllAuthViews();
+  const profile = getActiveProfile();
+  const initials = profile.name.split(" ").map(p => p[0]).join("").slice(0, 2).toUpperCase();
+  document.getElementById("logout-avatar").textContent = initials || "SC";
+  document.getElementById("auth-modal-title").textContent = "Confirm Logout";
+  document.getElementById("logout-account-summary").innerHTML =
+    `You are currently signed in as <b>${profile.name}</b><br>` +
+    `<span style="font-size:12px;color:#0d9488;">${profile.customPointer}</span><br>` +
+    `Your account stays remembered on this device so you can tap to log back in anytime.`;
+  document.getElementById("view-logout-confirm").style.display = "block";
+  document.getElementById("sc-auth-modal").style.display = "flex";
+}
+function confirmFacebookLogout() {
+  const current = getActiveProfile();
+  if (current) saveAccountToDevice(current);
+  localStorage.removeItem("sc_active_profile");
+  openSavedAccountsView(true);
+}
+function openSavedAccountsView(lockedOut) {
+  injectAuthModal();
+  hideAllAuthViews();
+  document.getElementById("auth-modal-title").textContent = "ScholarCare Pay — Accounts";
+  document.getElementById("auth-close-btn").style.display = lockedOut ? "none" : "block";
+  const container = document.getElementById("saved-accounts-list");
+  container.innerHTML = "";
+  getSavedAccounts().forEach(acc => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #cbd5e1;border-radius:12px;cursor:pointer;background:#f8fafc;";
+    row.innerHTML = `<div><div style="font-weight:700;font-size:14px;color:#0f172a;">${acc.name}</div><div style="font-size:11px;color:#0d9488;">${acc.customPointer}</div><div style="font-size:11px;color:#64748b;">${acc.email || acc.labelPrefix}</div></div><span style="background:#4a154b;color:#fff;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:700;">Log In</span>`;
+    row.onclick = () => {
+      localStorage.setItem("sc_active_profile", JSON.stringify(acc));
+      document.getElementById("auth-close-btn").style.display = "block";
+      closeAuthModal();
+      renderActiveProfile();
+    };
+    container.appendChild(row);
+  });
+  document.getElementById("view-saved-accounts").style.display = "block";
+  document.getElementById("sc-auth-modal").style.display = "flex";
+}
+function openAccountSetup() { openSavedAccountsView(false); }
+function openLoginView() {
+  hideAllAuthViews();
+  document.getElementById("auth-modal-title").textContent = "Log Into Account";
+  document.getElementById("view-email-login").style.display = "block";
+}
+function openRegisterStep1() {
+  injectAuthModal();
+  hideAllAuthViews();
+  document.getElementById("auth-modal-title").textContent = "Create Account (Step 1 of 3)";
+  document.getElementById("view-reg-1").style.display = "block";
+  document.getElementById("sc-auth-modal").style.display = "flex";
+}
+async function submitRegStep1() {
   const fname = document.getElementById("ob-fname").value.trim();
   const lname = document.getElementById("ob-lname").value.trim();
   const email = document.getElementById("ob-email").value.trim();
   const pass = document.getElementById("ob-pass").value;
   const pass2 = document.getElementById("ob-pass2").value;
-
-  if (!fname || !lname || !email || !pass) return showObError("Please fill in all fields.");
-  if (!email.includes("@")) return showObError("Please enter a valid email address.");
-  if (pass.length < 4) return showObError("Password must be at least 4 characters.");
-  if (pass !== pass2) return showObError("Passwords do not match. Please re-enter.");
-
-  showObError("");
+  if (!fname || !lname) return showAuthError("First Name and Last Name are required.");
+  if (!email || !email.includes("@") || !email.includes(".")) return showAuthError("Enter a valid Email Address.");
+  if (pass.length < 6) return showAuthError("Password must be at least 6 characters.");
+  if (pass !== pass2) return showAuthError("Passwords do not match. Re-enter the exact same password.");
+  showAuthError("");
   const btn = document.getElementById("ob-send-btn");
   btn.textContent = "Sending Activation Code...";
   btn.disabled = true;
-
   try {
-    const res = await fetch("/api/send-code", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email })
-    });
+    const res = await fetch("/api/send-code", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email }) });
     const data = await res.json();
-    pendingUser = { fname, lname, email, pass, serverCode: data.demo_code };
-    document.getElementById("ob-step-1").style.display = "none";
-    document.getElementById("ob-step-2").style.display = "block";
-    document.getElementById("ob-title").textContent = "Verify Email (Step 2 of 3)";
-    const notice = document.getElementById("ob-email-notice");
-    notice.innerHTML = data.sent_real
-      ? `Activation code sent to <b>${email}</b>. Check your inbox.`
-      : `Activation code generated for <b>${email}</b>.<br>Demo Inbox Code: <b style="font-size:15px;">${data.demo_code}</b>`;
+    pendingUser = { fname, lname, email, pass, serverCode: String(data.demo_code || "") };
+    hideAllAuthViews();
+    document.getElementById("auth-modal-title").textContent = "Email Verification (Step 2 of 3)";
+    document.getElementById("ob-email-notice").innerHTML = data.sent_real
+      ? `We sent a 6-digit activation code to <b>${email}</b>. Enter it below:`
+      : `Activation code sent for <b>${email}</b>.<br>Your 6-Digit Activation Code: <b style="font-size:16px;letter-spacing:2px;">${data.demo_code}</b>`;
+    document.getElementById("view-reg-2").style.display = "block";
   } catch (e) {
-    showObError("Could not reach server. Check your connection.");
+    showAuthError("Server connection error. Please try again.");
   } finally {
     btn.textContent = "Send Email Activation Code →";
     btn.disabled = false;
   }
 }
-
-function submitStep2() {
+function submitRegStep2() {
   const code = document.getElementById("ob-code").value.trim();
-  if (!code || code.length < 6) return showObError("Enter the 6-digit activation code.");
-  if (pendingUser.serverCode && code !== pendingUser.serverCode) {
-    return showObError("Incorrect activation code. Please check and try again.");
-  }
-  showObError("");
+  if (!code || code.length !== 6) return showAuthError("Please enter the 6-digit activation code.");
+  if (!pendingUser.serverCode || code !== pendingUser.serverCode) return showAuthError("Invalid activation code. Please try again.");
   pendingUser.code = code;
-  document.getElementById("ob-step-2").style.display = "none";
-  document.getElementById("ob-step-3").style.display = "block";
-  document.getElementById("ob-title").textContent = "Role & Wallet Setup (Step 3 of 3)";
+  hideAllAuthViews();
+  document.getElementById("auth-modal-title").textContent = "Account Role (Step 3 of 3)";
+  document.getElementById("view-reg-3").style.display = "block";
 }
-
 function toggleOrgField() {
   const role = document.getElementById("ob-role").value;
   const wrap = document.getElementById("ob-org-wrap");
   const label = document.getElementById("ob-org-label");
   const input = document.getElementById("ob-org-name");
-  if (role === "hospital") {
-    wrap.style.display = "block";
-    label.textContent = "Hospital / Clinic Name";
-    input.placeholder = "e.g. Jimma University Specialized Hospital";
-  } else if (role === "university") {
-    wrap.style.display = "block";
-    label.textContent = "Foreign University Name";
-    input.placeholder = "e.g. University of Toronto / Oxford";
-  } else {
-    wrap.style.display = "none";
-    input.value = "";
-  }
+  if (role === "hospital") { wrap.style.display = "block"; label.textContent = "Hospital Name *"; input.placeholder = "e.g. Jimma University Specialized Hospital"; }
+  else if (role === "university") { wrap.style.display = "block"; label.textContent = "Foreign University Name *"; input.placeholder = "e.g. University of Toronto"; }
+  else { wrap.style.display = "none"; input.value = ""; }
 }
-
 async function finishWalletGeneration() {
   const role = document.getElementById("ob-role").value;
   const orgName = document.getElementById("ob-org-name").value.trim();
-  if ((role === "hospital" || role === "university") && !orgName) {
-    return showObError(`Please enter the ${role === "hospital" ? "Hospital" : "Foreign University"} name.`);
-  }
-  showObError("");
-
+  if ((role === "hospital" || role === "university") && !orgName) return showAuthError(`Please enter the ${role === "hospital" ? "Hospital" : "Foreign University"} name.`);
   const fullName = `${pendingUser.fname} ${pendingUser.lname}`;
   const displayName = (role === "hospital" || role === "university") ? `${orgName} (${fullName})` : fullName;
   const slugBase = (role === "hospital" || role === "university") ? orgName : `${pendingUser.fname}.${pendingUser.lname}`;
@@ -575,60 +558,27 @@ async function finishWalletGeneration() {
   const pointer = role === "university" ? `$wallet.global-uni.edu/${slug}` : `$wallet.cbe.et/${slug}`;
   const labelPrefix = role === "hospital" ? "CBE Hospital Merchant" : role === "university" ? "Global Uni USD/ETB" : role === "patient" ? "CBE Patient Health" : "CBE Student Saving";
   const startBalance = (role === "hospital" || role === "university") ? 150000.00 : 35000.00;
-
   try {
-    await fetch("/api/register", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        first_name: pendingUser.fname,
-        last_name: pendingUser.lname,
-        email: pendingUser.email,
-        password: pendingUser.pass,
-        code: pendingUser.code,
-        role,
-        org_name: orgName,
-        account_number: account,
-        payment_pointer: pointer,
-        balance_etb: startBalance
-      })
-    });
+    await fetch("/api/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ first_name: pendingUser.fname, last_name: pendingUser.lname, email: pendingUser.email, password: pendingUser.pass, code: pendingUser.code, role, org_name: orgName, account_number: account, payment_pointer: pointer, balance_etb: startBalance }) });
   } catch (e) {}
-
-  localStorage.setItem("scholarcare_custom_profile", JSON.stringify({
-    name: displayName,
-    account,
-    phone: pendingUser.email.split("@")[0],
-    slug,
-    customPointer: pointer,
-    balance: startBalance,
-    labelPrefix,
-    roleType: role
-  }));
-  localStorage.setItem("scholarcare_onboarded", "true");
-  closeOnboarding();
-  if (typeof renderActiveProfile === "function") renderActiveProfile();
-  if (typeof logProtocol === "function") {
-    logProtocol("WALLET_GENERATED", { holder: displayName, role: role.toUpperCase(), paymentPointer: pointer });
-  }
+  const newProfile = { name: displayName, email: pendingUser.email, account, phone: pendingUser.email.split("@")[0], slug, customPointer: pointer, balance: startBalance, labelPrefix, roleType: role };
+  saveAccountToDevice(newProfile);
+  document.getElementById("auth-close-btn").style.display = "block";
+  closeAuthModal();
+  renderActiveProfile();
 }
-
-document.addEventListener("DOMContentLoaded", () => {
-  setTimeout(() => {
-    if (!localStorage.getItem("scholarcare_onboarded") && !localStorage.getItem("scholarcare_custom_profile")) {
-      openAccountSetup();
-    }
-  }, 500);
-});
-
-function logoutWallet() {
-  localStorage.removeItem("scholarcare_custom_profile");
-  localStorage.removeItem("scholarcare_onboarded");
-  localStorage.removeItem("scholarcare_role");
-  if (typeof openAccountSetup === "function") {
-    openAccountSetup();
-    if (typeof showLoginTab === "function") showLoginTab();
-  } else {
-    location.reload();
-  }
+async function submitExistingLogin() {
+  const email = document.getElementById("login-email").value.trim();
+  const password = document.getElementById("login-pass").value;
+  if (!email || !password) return showAuthError("Enter both your email and password.");
+  try {
+    const res = await fetch("/api/login", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ email, password }) });
+    const data = await res.json();
+    if (!data.ok) return showAuthError(data.error || "Invalid email or password.");
+    saveAccountToDevice(data.profile);
+    document.getElementById("auth-close-btn").style.display = "block";
+    closeAuthModal();
+    renderActiveProfile();
+  } catch (e) { showAuthError("Server connection error."); }
 }
+document.addEventListener("DOMContentLoaded", () => { renderActiveProfile(); setTimeout(renderActiveProfile, 300); });
