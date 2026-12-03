@@ -213,3 +213,19 @@ document.getElementById('recv-source').addEventListener('change', function () {
 });
 
 loadAccount();
+
+function handleProviderChange() {
+  const provider = document.getElementById('provider-select').value;
+  const chip = document.querySelector('.pointer-chip');
+  const label = document.querySelector('.acct-label');
+  const map = {
+    cbe: { label: 'CBE Saving • 1000482917463', ptr: '$wallet.cbe.et/muaz.tahir' },
+    cbebirr: { label: 'CBE Birr • 0923632598', ptr: '$wallet.cbebirr.et/0923632598' },
+    telebirr: { label: 'Telebirr • 0923632598', ptr: '$wallet.telebirr.et/0923632598' },
+    awash: { label: 'Awash Bank • 0132089412700', ptr: '$wallet.awashbank.et/muaz.tahir' }
+  };
+  const selected = map[provider];
+  if (label) label.textContent = selected.label;
+  if (chip) chip.innerHTML = `${selected.ptr} &#128203;`;
+  logProtocol('PROVIDER_SWITCHED', { provider: provider.toUpperCase(), paymentPointer: selected.ptr });
+}

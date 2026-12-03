@@ -42,6 +42,14 @@
     <div class="card">
       <h2>Transfer & Cross-Border Payment</h2>
 
+      <label>Source Wallet / Bank (Open Payments Provider)</label>
+      <select id="provider-select" onchange="handleProviderChange()">
+        <option value="cbe">CBE Mobile Banking ($wallet.cbe.et/muaz.tahir)</option>
+        <option value="cbebirr">CBE Birr Wallet ($wallet.cbebirr.et/0923632598)</option>
+        <option value="telebirr">Telebirr SuperApp ($wallet.telebirr.et/0923632598)</option>
+        <option value="awash">Awash Birr / Bank ($wallet.awashbank.et/muaz.tahir)</option>
+      </select>
+
       <label>Select Payment Type</label>
       <select id="tx-type" onchange="handleTypeChange()">
         <option value="scholarship">Foreign University Scholarship Fee (ETB &rarr; USD)</option>
