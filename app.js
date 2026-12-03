@@ -1,144 +1,215 @@
-let currentMode = 'scholarship';
-let currentQuote = {};
-const FX_RATE = 128.50;
+let appState = { user: null, transactions: [], fxRate: 128.50 };
+let hideBalance = false;
+let currentQuote = null;
 
-function logStep(title, obj) {
+function logProtocol(step, payload) {
   const box = document.getElementById('protocol-log');
-  const time = new Date().toLocaleTimeString();
-  box.textContent += `\n[${time}] ${title}\n${JSON.stringify(obj, null, 2)}\n`;
+  const ts = new Date().toLocaleTimeString();
+  box.textContent += `\n[${ts}] ${step}\n${JSON.stringify(payload, null, 2)}\n`;
   box.scrollTop = box.scrollHeight;
 }
 
-function switchMode(mode) {
-  currentMode = mode;
-  document.getElementById('tab-scholarship').classList.toggle('active', mode === 'scholarship');
-  document.getElementById('tab-health').classList.toggle('active', mode === 'health');
-  resetDemo();
+async function loadAccount() {
+  const res = await fetch('/api/account');
+  appState = await res.json();
+  renderBalance();
+  renderHistory();
+}
 
-  if (mode === 'scholarship') {
-    document.getElementById('form-title').textContent = 'Step 1: Foreign University Scholarship Fee';
-    document.getElementById('sender-pointer').textContent = '$wallet.cbe.et/muaz.tahir';
-    document.getElementById('receiver-pointer').textContent = '$wallet.global-uni.edu/scholarship-fees';
-    document.getElementById('amount-label').textContent = 'University Application Fee (USD)';
-    document.getElementById('amount-input').value = 50;
+function renderBalance() {
+  if (!appState.user) return;
+  const el = document.getElementById('etb-balance');
+  const btn = document.getElementById('toggle-bal-btn');
+  if (hideBalance) {
+    el.textContent = '•••••••• ETB';
+    btn.textContent = 'Show';
   } else {
-    document.getElementById('form-title').textContent = 'Step 1: Urgent Hospital Lab & Medical Bill';
-    document.getElementById('sender-pointer').textContent = '$wallet.diaspora-fsp.org/family.sender';
-    document.getElementById('receiver-pointer').textContent = '$wallet.cbe.et/ju-hospital-lab';
-    document.getElementById('amount-label').textContent = 'Hospital Lab Invoice Amount (ETB)';
-    document.getElementById('amount-input').value = 2570;
+    el.textContent = `${Number(appState.user.balance_etb).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} ETB`;
+    btn.textContent = 'Hide';
   }
 }
 
-function createInvoiceAndQuote() {
-  const amt = parseFloat(document.getElementById('amount-input').value);
-  if (!amt || amt <= 0) return alert('Please enter a valid amount.');
-  const bank = document.getElementById('bank-select').value;
-  document.getElementById('protocol-log').textContent = '';
+function toggleBalance() {
+  hideBalance = !hideBalance;
+  renderBalance();
+}
 
-  if (currentMode === 'scholarship') {
-    const receiveMinor = Math.round(amt * 100);
-    const baseEtb = amt * FX_RATE;
-    const feeEtb = +(baseEtb * 0.004).toFixed(2);
-    const totalDebitEtb = +(baseEtb + feeEtb).toFixed(2);
+function copyPointer() {
+  if (navigator.clipboard) navigator.clipboard.writeText('$wallet.cbe.et/muaz.tahir');
+  alert('Copied Payment Pointer: $wallet.cbe.et/muaz.tahir');
+}
 
-    currentQuote = {
-      receiveText: `${amt.toFixed(2)} USD`,
-      debitText: `${totalDebitEtb.toLocaleString()} ETB`,
-      feeText: `${feeEtb.toFixed(2)} ETB`,
-      bank
-    };
+function showTab(tabName) {
+  ['send', 'receive', 'history', 'logs'].forEach(t => {
+    document.getElementById(`tab-${t}`).classList.toggle('hidden', t !== tabName);
+    document.getElementById(`nav-${t}`).classList.toggle('active', t === tabName);
+  });
+}
 
-    logStep('1. POST /incoming-payments (University RS)', {
-      walletAddress: '$wallet.global-uni.edu/scholarship-fees',
-      incomingAmount: { value: receiveMinor, assetCode: 'USD', assetScale: 2 }
-    });
+function handleTypeChange() {
+  const type = document.getElementById('tx-type').value;
+  document.getElementById('quote-panel').classList.add('hidden');
 
-    logStep(`2. POST /quotes (${bank} Adapter RS)`, {
-      debitAmount: { value: Math.round(totalDebitEtb * 100), assetCode: 'ETB', assetScale: 2 },
-      receiveAmount: { value: receiveMinor, assetCode: 'USD', assetScale: 2 },
-      fxRate: `1 USD = ${FX_RATE} ETB`
-    });
+  if (type === 'scholarship') {
+    document.getElementById('dest-label').textContent = 'University Payment Pointer';
+    document.getElementById('dest-input').value = '$wallet.global-uni.edu/scholarship-fees';
+    document.getElementById('amt-label').textContent = 'Scholarship / Application Fee (USD)';
+    document.getElementById('amt-input').value = 50;
+    document.getElementById('note-input').value = 'Foreign University Scholarship Application Fee';
+  } else if (type === 'hospital') {
+    document.getElementById('dest-label').textContent = 'Hospital Lab / Clinic Payment Pointer';
+    document.getElementById('dest-input').value = '$wallet.cbe.et/ju-hospital-lab';
+    document.getElementById('amt-label').textContent = 'Hospital Lab Bill (ETB)';
+    document.getElementById('amt-input').value = 850;
+    document.getElementById('note-input').value = 'JU Clinic Diagnostic Lab Invoice';
   } else {
-    const receiveMinor = Math.round(amt * 100);
-    const baseUsd = amt / FX_RATE;
-    const feeUsd = +(baseUsd * 0.004).toFixed(2);
-    const totalDebitUsd = +(baseUsd + feeUsd).toFixed(2);
-
-    currentQuote = {
-      receiveText: `${amt.toLocaleString()} ETB`,
-      debitText: `${totalDebitUsd.toFixed(2)} USD`,
-      feeText: `${feeUsd.toFixed(2)} USD`,
-      bank
-    };
-
-    logStep('1. POST /incoming-payments (JU Hospital Lab RS)', {
-      walletAddress: '$wallet.cbe.et/ju-hospital-lab',
-      incomingAmount: { value: receiveMinor, assetCode: 'ETB', assetScale: 2 }
-    });
-
-    logStep('2. POST /quotes (Sender Global FSP RS)', {
-      debitAmount: { value: Math.round(totalDebitUsd * 100), assetCode: 'USD', assetScale: 2 },
-      receiveAmount: { value: receiveMinor, assetCode: 'ETB', assetScale: 2 },
-      fxRate: `1 USD = ${FX_RATE} ETB`
-    });
+    document.getElementById('dest-label').textContent = 'CBE Account Number or Phone Number';
+    document.getElementById('dest-input').value = '1000391827451';
+    document.getElementById('amt-label').textContent = 'Transfer Amount (ETB)';
+    document.getElementById('amt-input').value = 1200;
+    document.getElementById('note-input').value = 'CBE Peer Transfer';
   }
-
-  document.getElementById('q-receive').textContent = currentQuote.receiveText;
-  document.getElementById('q-rate').textContent = `1 USD = ${FX_RATE} ETB`;
-  document.getElementById('q-fee').textContent = currentQuote.feeText;
-  document.getElementById('q-debit').textContent = currentQuote.debitText;
-  document.getElementById('quote-box').classList.remove('hidden');
-  document.getElementById('receipt-box').style.display = 'none';
 }
 
-function openConsentModal() {
-  document.getElementById('idp-title').textContent =
-    currentMode === 'scholarship'
-      ? `${currentQuote.bank} Identity Provider (IdP) — GNAP Consent`
-      : 'Sender FSP Identity Provider (IdP) — GNAP Consent';
-  document.getElementById('idp-desc').innerHTML =
-    `Authorize single-use debit of <strong>${currentQuote.debitText}</strong> to settle <strong>${currentQuote.receiveText}</strong>. ScholarCare Pay never holds your money.`;
-  document.getElementById('pin-input').value = '';
-  document.getElementById('consent-modal').style.display = 'flex';
+function applyBeneficiary() {
+  const val = document.getElementById('beneficiary-select').value;
+  if (!val) return;
+  if (val === 'uni_usa') {
+    document.getElementById('tx-type').value = 'scholarship';
+    handleTypeChange();
+    document.getElementById('dest-input').value = '$wallet.global-uni.edu/fees';
+  } else if (val === 'uni_eu') {
+    document.getElementById('tx-type').value = 'scholarship';
+    handleTypeChange();
+    document.getElementById('dest-input').value = '$wallet.erasmus-eu.org/apply';
+  } else if (val === 'ju_lab') {
+    document.getElementById('tx-type').value = 'hospital';
+    handleTypeChange();
+  } else if (val === 'adil') {
+    document.getElementById('tx-type').value = 'cbe_transfer';
+    handleTypeChange();
+    document.getElementById('dest-input').value = '1000391827451 (Adil Abde)';
+  }
 }
 
-function closeConsentModal() {
-  document.getElementById('consent-modal').style.display = 'none';
-}
+async function prepareQuote() {
+  const txType = document.getElementById('tx-type').value;
+  const dest = document.getElementById('dest-input').value.trim();
+  const amount = parseFloat(document.getElementById('amt-input').value);
+  const note = document.getElementById('note-input').value.trim();
 
-function authorizeAndSettle() {
-  const pin = document.getElementById('pin-input').value;
-  if (pin.length < 4) return alert('Enter any 4-digit PIN (e.g., 1234) for demo.');
-  closeConsentModal();
-
-  const txId = 'SCP-' + Math.floor(100000 + Math.random() * 900000);
-
-  logStep('3. GNAP Interactive Consent & POST /outgoing-payments', {
-    grantState: 'APPROVED_BY_IDP',
-    outgoingPaymentId: txId,
-    settlementProtocol: 'ILP STREAM (SHA-256 Prepare/Fulfill)'
+  const res = await fetch('/api/quote', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ txType, dest, amount, note })
   });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error);
 
-  logStep('4. Rafiki Webhook -> incoming_payment.completed', {
-    event: 'incoming_payment.completed',
-    reference: txId,
-    settledAmount: currentQuote.receiveText,
-    status: 'COMPLETED'
+  currentQuote = data;
+  document.getElementById('q-get').textContent = `${data.receiveAmount.toFixed(2)} ${data.receiveCurrency}`;
+  document.getElementById('q-fx').textContent =
+    data.receiveCurrency === 'USD' ? `1 USD = ${data.fxRate.toFixed(2)} ETB` : '1 ETB = 1.00 ETB (Local CBE)';
+  document.getElementById('q-fee').textContent = `${data.feeEtb.toFixed(2)} ETB`;
+  document.getElementById('q-total').textContent = `${data.debitAmountEtb.toLocaleString('en-US', { minimumFractionDigits: 2 })} ETB`;
+  document.getElementById('quote-panel').classList.remove('hidden');
+
+  logProtocol('POST /api/quote -> SQLite quotes table', data);
+}
+
+function openPinModal() {
+  if (!currentQuote) return;
+  document.getElementById('modal-summary').innerHTML =
+    `Debit <strong>${currentQuote.debitAmountEtb.toLocaleString('en-US', { minimumFractionDigits: 2 })} ETB</strong> from CBE A/C 1000482917463 to settle <strong>${currentQuote.receiveAmount.toFixed(2)} ${currentQuote.receiveCurrency}</strong> for <strong>${currentQuote.receiverPointer}</strong>.`;
+  document.getElementById('pin-field').value = '';
+  document.getElementById('pin-modal').style.display = 'flex';
+}
+
+function closePinModal() {
+  document.getElementById('pin-modal').style.display = 'none';
+}
+
+async function executeTransfer() {
+  const pin = document.getElementById('pin-field').value;
+  const res = await fetch('/api/settle', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ quoteId: currentQuote.quoteId, pin })
   });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error);
 
-  document.getElementById('quote-box').classList.add('hidden');
-  document.getElementById('receipt-msg').textContent =
-    currentMode === 'scholarship'
-      ? `Paid ${currentQuote.receiveText} to Foreign University using ${currentQuote.debitText} from your ${currentQuote.bank} account.`
-      : `Hospital Lab Invoice (${currentQuote.receiveText}) paid instantly! Cashier notified via Rafiki webhook.`;
-  document.getElementById('receipt-ref').textContent = `Ref: ${txId} | Status: COMPLETED`;
-  document.getElementById('receipt-box').style.display = 'block';
+  closePinModal();
+  document.getElementById('quote-panel').classList.add('hidden');
+  await loadAccount();
+
+  logProtocol('POST /api/settle -> Atomic SQLite Debit + Rafiki Outgoing Payment', data);
+  showReceipt(data.txReference, 'DEBIT', data.counterparty, data.settledDisplay, data.foreignInfo, data.timestamp, data.newBalanceEtb);
+  currentQuote = null;
 }
 
-function resetDemo() {
-  document.getElementById('quote-box').classList.add('hidden');
-  document.getElementById('receipt-box').style.display = 'none';
-  document.getElementById('protocol-log').textContent = 'Ready. Select a use case and tap "Get Live FX Quote"...';
+async function simulateIncomingMoney() {
+  const source = document.getElementById('recv-source').value;
+  const amount = parseFloat(document.getElementById('recv-amt').value);
+  const note = document.getElementById('recv-note').value.trim();
+
+  const res = await fetch('/api/receive', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ source, amount, note })
+  });
+  const data = await res.json();
+  if (!res.ok) return alert(data.error);
+
+  await loadAccount();
+  logProtocol('POST /api/receive -> SQLite Credit + Rafiki Incoming Webhook', data);
+  showReceipt(data.txReference, 'CREDIT', 'CBE A/C 1000482917463 (You)', `+${data.creditedEtb.toFixed(2)} ETB`, data.foreignInfo, data.timestamp, data.newBalanceEtb);
 }
 
+async function resetAccountData() {
+  if (!confirm('Reset SQLite database back to 25,000.00 ETB?')) return;
+  await fetch('/api/reset', { method: 'POST' });
+  document.getElementById('quote-panel').classList.add('hidden');
+  await loadAccount();
+  logProtocol('POST /api/reset -> SQLite database re-seeded', { balanceEtb: 25000.00 });
+}
+
+function showReceipt(id, direction, party, settledAmt, secondaryInfo, date, newBal) {
+  document.getElementById('receipt-details').innerHTML = `
+    <div><strong>Reference ID:</strong> ${id}</div>
+    <div><strong>Direction:</strong> ${direction === 'DEBIT' ? 'Outgoing Payment' : 'Incoming Deposit'}</div>
+    <div><strong>Counterparty:</strong> ${party}</div>
+    <div><strong>Settled Amount:</strong> ${settledAmt}</div>
+    <div><strong>FX / Settlement:</strong> ${secondaryInfo}</div>
+    <div><strong>Timestamp:</strong> ${date}</div>
+    <div><strong>New CBE Balance:</strong> ${Number(newBal).toLocaleString('en-US', { minimumFractionDigits: 2 })} ETB</div>
+  `;
+  document.getElementById('receipt-modal').style.display = 'flex';
+}
+
+function closeReceiptModal() {
+  document.getElementById('receipt-modal').style.display = 'none';
+}
+
+function renderHistory() {
+  const list = document.getElementById('tx-list');
+  list.innerHTML = appState.transactions.map(tx => `
+    <div class="tx-item">
+      <div>
+        <div class="tx-title">${tx.title}</div>
+        <div class="tx-meta">${tx.counterparty} &bull; ${tx.tx_reference}</div>
+        <div class="tx-meta">${tx.created_at} &bull; ${tx.foreign_info}</div>
+      </div>
+      <div class="tx-amt ${tx.direction === 'DEBIT' ? 'tx-debit' : 'tx-credit'}">
+        ${tx.direction === 'DEBIT' ? '-' : '+'}${Number(tx.amount_etb).toLocaleString('en-US', { minimumFractionDigits: 2 })} ETB
+      </div>
+    </div>
+  `).join('');
+}
+
+document.getElementById('recv-source').addEventListener('change', function () {
+  document.getElementById('recv-amt-label').textContent =
+    this.value === 'remittance' ? 'Amount Sent by Sender (USD)' : 'Amount Sent by CBE User (ETB)';
+});
+
+loadAccount();
