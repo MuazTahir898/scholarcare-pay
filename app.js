@@ -397,3 +397,226 @@ document.addEventListener("DOMContentLoaded", () => {
   renderActiveProfile();
   setTimeout(renderActiveProfile, 350);
 });
+
+// === 3-STEP ONBOARDING, EMAIL ACTIVATION & ROLE WALLET GENERATOR ===
+function injectOnboardingModal() {
+  if (document.getElementById("sc-onboard-modal")) return;
+  const modal = document.createElement("div");
+  modal.id = "sc-onboard-modal";
+  modal.style.cssText = "position:fixed;inset:0;background:rgba(15,23,42,0.88);z-index:9999;display:none;align-items:center;justify-content:center;padding:16px;overflow-y:auto;";
+  modal.innerHTML = `
+    <div style="background:#fff;color:#1e293b;width:100%;max-width:410px;border-radius:18px;padding:22px;box-shadow:0 20px 40px rgba(0,0,0,0.35);font-family:system-ui,sans-serif;">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px;">
+        <div>
+          <span style="font-size:11px;font-weight:700;color:#0d9488;text-transform:uppercase;letter-spacing:0.5px;">ScholarCare Open Payments</span>
+          <h3 id="ob-title" style="margin:2px 0 0;font-size:18px;color:#311042;">Create Your Wallet (Step 1 of 3)</h3>
+        </div>
+        <button onclick="closeOnboarding()" style="background:#f1f5f9;border:none;border-radius:50%;width:30px;height:30px;font-weight:bold;cursor:pointer;">✕</button>
+      </div>
+
+      <div id="ob-err" style="display:none;background:#fee2e2;color:#b91c1c;padding:8px 12px;border-radius:8px;font-size:12px;margin-bottom:10px;"></div>
+
+      <div id="ob-step-1">
+        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">First Name</label>
+        <input id="ob-fname" type="text" placeholder="e.g. Muaz" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:10px;" />
+
+        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Last Name</label>
+        <input id="ob-lname" type="text" placeholder="e.g. Tahir" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:10px;" />
+
+        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Email Address (for Activation Code)</label>
+        <input id="ob-email" type="email" placeholder="name@example.com" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:10px;" />
+
+        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Create Password</label>
+        <input id="ob-pass" type="password" placeholder="Minimum 4 characters" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:10px;" />
+
+        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Re-enter Password</label>
+        <input id="ob-pass2" type="password" placeholder="Re-enter password" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:14px;" />
+
+        <button id="ob-send-btn" onclick="submitStep1()" style="width:100%;padding:12px;background:#4a154b;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;cursor:pointer;">Send Email Activation Code →</button>
+      </div>
+
+      <div id="ob-step-2" style="display:none;">
+        <div id="ob-email-notice" style="background:#f0fdfa;border:1px solid #99f6e4;color:#115e59;padding:10px;border-radius:10px;font-size:12px;margin-bottom:12px;"></div>
+        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Enter 6-Digit Activation Code</label>
+        <input id="ob-code" type="text" maxlength="6" placeholder="123456" style="width:100%;box-sizing:border-box;padding:12px;border:1px solid #cbd5e1;border-radius:10px;font-size:18px;letter-spacing:4px;text-align:center;margin-bottom:14px;" />
+
+        <button onclick="submitStep2()" style="width:100%;padding:12px;background:#0d9488;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;cursor:pointer;">Verify Email & Continue →</button>
+      </div>
+
+      <div id="ob-step-3" style="display:none;">
+        <label style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Select Your Role / Account Type</label>
+        <select id="ob-role" onchange="toggleOrgField()" style="width:100%;box-sizing:border-box;padding:11px;border:1px solid #cbd5e1;border-radius:10px;margin-bottom:12px;background:#fff;">
+          <option value="student">Student (Scholarship & Tuition Payer)</option>
+          <option value="patient">Patient (Medical & Healthcare Payer)</option>
+          <option value="hospital">Hospital / Clinic (Healthcare Receiver)</option>
+          <option value="university">Foreign University (Global Tuition Receiver)</option>
+        </select>
+
+        <div id="ob-org-wrap" style="display:none;margin-bottom:12px;">
+          <label id="ob-org-label" style="display:block;font-size:12px;font-weight:600;margin-bottom:4px;">Organization Name</label>
+          <input id="ob-org-name" type="text" placeholder="Enter official institution name" style="width:100%;box-sizing:border-box;padding:10px;border:1px solid #cbd5e1;border-radius:10px;" />
+        </div>
+
+        <button onclick="finishWalletGeneration()" style="width:100%;padding:12px;background:#4a154b;color:#fff;border:none;border-radius:12px;font-weight:700;font-size:14px;cursor:pointer;">Generate My Open Payments Wallet ✓</button>
+      </div>
+    </div>
+  `;
+  document.body.appendChild(modal);
+}
+
+let pendingUser = {};
+
+function showObError(msg) {
+  const err = document.getElementById("ob-err");
+  err.textContent = msg;
+  err.style.display = msg ? "block" : "none";
+}
+
+function openAccountSetup() {
+  injectOnboardingModal();
+  showObError("");
+  document.getElementById("ob-step-1").style.display = "block";
+  document.getElementById("ob-step-2").style.display = "none";
+  document.getElementById("ob-step-3").style.display = "none";
+  document.getElementById("ob-title").textContent = "Create Your Wallet (Step 1 of 3)";
+  document.getElementById("sc-onboard-modal").style.display = "flex";
+}
+
+function closeOnboarding() {
+  const m = document.getElementById("sc-onboard-modal");
+  if (m) m.style.display = "none";
+}
+
+async function submitStep1() {
+  const fname = document.getElementById("ob-fname").value.trim();
+  const lname = document.getElementById("ob-lname").value.trim();
+  const email = document.getElementById("ob-email").value.trim();
+  const pass = document.getElementById("ob-pass").value;
+  const pass2 = document.getElementById("ob-pass2").value;
+
+  if (!fname || !lname || !email || !pass) return showObError("Please fill in all fields.");
+  if (!email.includes("@")) return showObError("Please enter a valid email address.");
+  if (pass.length < 4) return showObError("Password must be at least 4 characters.");
+  if (pass !== pass2) return showObError("Passwords do not match. Please re-enter.");
+
+  showObError("");
+  const btn = document.getElementById("ob-send-btn");
+  btn.textContent = "Sending Activation Code...";
+  btn.disabled = true;
+
+  try {
+    const res = await fetch("/api/send-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email })
+    });
+    const data = await res.json();
+    pendingUser = { fname, lname, email, pass, serverCode: data.demo_code };
+    document.getElementById("ob-step-1").style.display = "none";
+    document.getElementById("ob-step-2").style.display = "block";
+    document.getElementById("ob-title").textContent = "Verify Email (Step 2 of 3)";
+    const notice = document.getElementById("ob-email-notice");
+    notice.innerHTML = data.sent_real
+      ? `Activation code sent to <b>${email}</b>. Check your inbox.`
+      : `Activation code generated for <b>${email}</b>.<br>Demo Inbox Code: <b style="font-size:15px;">${data.demo_code}</b>`;
+  } catch (e) {
+    showObError("Could not reach server. Check your connection.");
+  } finally {
+    btn.textContent = "Send Email Activation Code →";
+    btn.disabled = false;
+  }
+}
+
+function submitStep2() {
+  const code = document.getElementById("ob-code").value.trim();
+  if (!code || code.length < 6) return showObError("Enter the 6-digit activation code.");
+  if (pendingUser.serverCode && code !== pendingUser.serverCode) {
+    return showObError("Incorrect activation code. Please check and try again.");
+  }
+  showObError("");
+  pendingUser.code = code;
+  document.getElementById("ob-step-2").style.display = "none";
+  document.getElementById("ob-step-3").style.display = "block";
+  document.getElementById("ob-title").textContent = "Role & Wallet Setup (Step 3 of 3)";
+}
+
+function toggleOrgField() {
+  const role = document.getElementById("ob-role").value;
+  const wrap = document.getElementById("ob-org-wrap");
+  const label = document.getElementById("ob-org-label");
+  const input = document.getElementById("ob-org-name");
+  if (role === "hospital") {
+    wrap.style.display = "block";
+    label.textContent = "Hospital / Clinic Name";
+    input.placeholder = "e.g. Jimma University Specialized Hospital";
+  } else if (role === "university") {
+    wrap.style.display = "block";
+    label.textContent = "Foreign University Name";
+    input.placeholder = "e.g. University of Toronto / Oxford";
+  } else {
+    wrap.style.display = "none";
+    input.value = "";
+  }
+}
+
+async function finishWalletGeneration() {
+  const role = document.getElementById("ob-role").value;
+  const orgName = document.getElementById("ob-org-name").value.trim();
+  if ((role === "hospital" || role === "university") && !orgName) {
+    return showObError(`Please enter the ${role === "hospital" ? "Hospital" : "Foreign University"} name.`);
+  }
+  showObError("");
+
+  const fullName = `${pendingUser.fname} ${pendingUser.lname}`;
+  const displayName = (role === "hospital" || role === "university") ? `${orgName} (${fullName})` : fullName;
+  const slugBase = (role === "hospital" || role === "university") ? orgName : `${pendingUser.fname}.${pendingUser.lname}`;
+  const slug = slugBase.toLowerCase().replace(/[^a-z0-9]+/g, ".").replace(/^\.|\.$/g, "");
+  const account = "1000" + Math.floor(100000000 + Math.random() * 900000000);
+  const pointer = role === "university" ? `$wallet.global-uni.edu/${slug}` : `$wallet.cbe.et/${slug}`;
+  const labelPrefix = role === "hospital" ? "CBE Hospital Merchant" : role === "university" ? "Global Uni USD/ETB" : role === "patient" ? "CBE Patient Health" : "CBE Student Saving";
+  const startBalance = (role === "hospital" || role === "university") ? 150000.00 : 35000.00;
+
+  try {
+    await fetch("/api/register", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        first_name: pendingUser.fname,
+        last_name: pendingUser.lname,
+        email: pendingUser.email,
+        password: pendingUser.pass,
+        code: pendingUser.code,
+        role,
+        org_name: orgName,
+        account_number: account,
+        payment_pointer: pointer,
+        balance_etb: startBalance
+      })
+    });
+  } catch (e) {}
+
+  localStorage.setItem("scholarcare_custom_profile", JSON.stringify({
+    name: displayName,
+    account,
+    phone: pendingUser.email.split("@")[0],
+    slug,
+    customPointer: pointer,
+    balance: startBalance,
+    labelPrefix,
+    roleType: role
+  }));
+  localStorage.setItem("scholarcare_onboarded", "true");
+  closeOnboarding();
+  if (typeof renderActiveProfile === "function") renderActiveProfile();
+  if (typeof logProtocol === "function") {
+    logProtocol("WALLET_GENERATED", { holder: displayName, role: role.toUpperCase(), paymentPointer: pointer });
+  }
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  setTimeout(() => {
+    if (!localStorage.getItem("scholarcare_onboarded") && !localStorage.getItem("scholarcare_custom_profile")) {
+      openAccountSetup();
+    }
+  }, 500);
+});

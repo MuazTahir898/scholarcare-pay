@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+import random, smtplib
+from email.message import EmailMessage
+ACTIVATION_CODES = {}
 import json
 import os
 import random
@@ -59,6 +62,68 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        if self.path == "/api/send-code":
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length) or "{}")
+            email = data.get("email", "").strip().lower()
+            otp = str(random.randint(100000, 999999))
+            ACTIVATION_CODES[email] = otp
+            sent_real = False
+            smtp_user = os.environ.get("SMTP_USER")
+            smtp_pass = os.environ.get("SMTP_PASS")
+            if smtp_user and smtp_pass and email:
+                try:
+                    msg = EmailMessage()
+                    msg["Subject"] = "ScholarCare Pay - Your 6-Digit Activation Code"
+                    msg["From"] = smtp_user
+                    msg["To"] = email
+                    msg.set_content(f"Your ScholarCare Pay activation code is: {otp}")
+                    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=5) as s:
+                        s.login(smtp_user, smtp_pass)
+                        s.send_message(msg)
+                    sent_real = True
+                except Exception:
+                    sent_real = False
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"ok": True, "sent_real": sent_real, "demo_code": otp}).encode())
+            return
+
+        if self.path == "/api/register":
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length) or "{}")
+            email = data.get("email", "").strip().lower()
+            code_in = data.get("code", "").strip()
+            expected = ACTIVATION_CODES.get(email)
+            if expected and code_in != expected:
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"ok": False, "error": "Invalid activation code"}).encode())
+                return
+            conn = sqlite3.connect("scholarcare.db")
+            conn.execute("""CREATE TABLE IF NOT EXISTS registered_wallets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                first_name TEXT, last_name TEXT, email TEXT UNIQUE,
+                password TEXT, role TEXT, org_name TEXT,
+                account_number TEXT, payment_pointer TEXT, balance_etb REAL
+            )""")
+            conn.execute("""INSERT OR REPLACE INTO registered_wallets
+                (first_name, last_name, email, password, role, org_name, account_number, payment_pointer, balance_etb)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (
+                data.get("first_name"), data.get("last_name"), email,
+                data.get("password"), data.get("role"), data.get("org_name", ""),
+                data.get("account_number"), data.get("payment_pointer"), data.get("balance_etb", 35000.00)
+            ))
+            conn.commit()
+            conn.close()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"ok": True}).encode())
+            return
+
         data = self.read_json()
 
         # 1. Create Open Payments Incoming Invoice + Quote in SQLite
