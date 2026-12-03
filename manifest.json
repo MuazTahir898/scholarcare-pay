@@ -1,0 +1,15 @@
+{
+  "name": "ScholarCare Pay",
+  "short_name": "ScholarCare",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#4a154b",
+  "theme_color": "#4a154b",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml"
+    }
+  ]
+}
