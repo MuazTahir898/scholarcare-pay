@@ -133,31 +133,48 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             return
 
         if self.path == "/api/send-code":
+            import urllib.request, urllib.error
             length = int(self.headers.get("Content-Length", 0))
             data = json.loads(self.rfile.read(length) or "{}")
             email = data.get("email", "").strip().lower()
             otp = str(random.randint(100000, 999999))
             ACTIVATION_CODES[email] = otp
             sent_real = False
-            smtp_user = os.environ.get("SMTP_USER")
-            smtp_pass = os.environ.get("SMTP_PASS")
-            if smtp_user and smtp_pass and email:
+            err_msg = ""
+
+            resend_key = os.environ.get("RESEND_API_KEY", "").strip()
+            if resend_key and email:
                 try:
-                    msg = EmailMessage()
-                    msg["Subject"] = "ScholarCare Pay - Your 6-Digit Activation Code"
-                    msg["From"] = smtp_user
-                    msg["To"] = email
-                    msg.set_content(f"Your ScholarCare Pay activation code is: {otp}")
-                    with smtplib.SMTP_SSL("smtp.gmail.com", 465, timeout=5) as s:
-                        s.login(smtp_user, smtp_pass)
-                        s.send_message(msg)
-                    sent_real = True
-                except Exception:
-                    sent_real = False
+                    payload = json.dumps({
+                        "from": "ScholarCare Pay <onboarding@resend.dev>",
+                        "to": [email],
+                        "subject": f"ScholarCare Pay Activation Code: {otp}",
+                        "html": f"<h2>ScholarCare Pay Verification</h2><p>Your 6-digit activation code is:</p><h1 style='letter-spacing:4px;color:#4a154b;'>{otp}</h1>"
+                    }).encode("utf-8")
+                    req = urllib.request.Request(
+                        "https://api.resend.com/emails",
+                        data=payload,
+                        headers={
+                            "Authorization": f"Bearer {resend_key}",
+                            "Content-Type": "application/json",
+                            "User-Agent": "ScholarCarePay/1.0"
+                        },
+                        method="POST"
+                    )
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        if resp.status in (200, 201):
+                            sent_real = True
+                except urllib.error.HTTPError as e:
+                    err_msg = e.read().decode("utf-8", errors="ignore")
+                except Exception as e:
+                    err_msg = str(e)
+            else:
+                err_msg = "RESEND_API_KEY is not set on Render Environment."
+
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
-            self.wfile.write(json.dumps({"ok": True, "sent_real": sent_real, "demo_code": otp}).encode())
+            self.wfile.write(json.dumps({"ok": sent_real, "sent_real": sent_real, "error": err_msg}).encode())
             return
 
         if self.path == "/api/register":

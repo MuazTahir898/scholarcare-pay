@@ -760,3 +760,45 @@ getSavedAccounts = function() {
     return [];
   }
 };
+
+// === STRICT INBOX-ONLY OTP (NEVER DISPLAY CODE IN APP) ===
+submitRegStep1 = async function() {
+  const fname = document.getElementById("ob-fname").value.trim();
+  const lname = document.getElementById("ob-lname").value.trim();
+  const email = document.getElementById("ob-email").value.trim();
+  const pass = document.getElementById("ob-pass").value;
+  const pass2 = document.getElementById("ob-pass2").value;
+
+  if (!fname || !lname) return showAuthError("First Name and Last Name are required.");
+  if (!email || !email.includes("@") || !email.includes(".")) return showAuthError("Enter a valid Email Address.");
+  if (pass.length < 6) return showAuthError("Password must be at least 6 characters.");
+  if (pass !== pass2) return showAuthError("Passwords do not match. Re-enter the exact same password.");
+
+  showAuthError("");
+  const btn = document.getElementById("ob-send-btn");
+  btn.textContent = "Sending Activation Code to Email...";
+  btn.disabled = true;
+
+  try {
+    const res = await fetch("/api/send-code", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ email })
+    });
+    const data = await res.json();
+    if (!data.sent_real) {
+      return showAuthError("Email delivery failed: " + (data.error || "Check RESEND_API_KEY on Render."));
+    }
+    pendingUser = { fname, lname, email, pass, serverCode: "" };
+    hideAllAuthViews();
+    document.getElementById("auth-modal-title").textContent = "Email Verification (Step 2 of 3)";
+    document.getElementById("ob-email-notice").innerHTML =
+      `We sent a 6-digit activation code to <b>${email}</b>.<br>Open your Gmail inbox (or Spam folder) and enter the code below:`;
+    document.getElementById("view-reg-2").style.display = "block";
+  } catch (e) {
+    showAuthError("Server connection error. Please try again.");
+  } finally {
+    btn.textContent = "Send Email Activation Code →";
+    btn.disabled = false;
+  }
+};
