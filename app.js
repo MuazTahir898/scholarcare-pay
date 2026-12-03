@@ -582,3 +582,87 @@ async function submitExistingLogin() {
   } catch (e) { showAuthError("Server connection error."); }
 }
 document.addEventListener("DOMContentLoaded", () => { renderActiveProfile(); setTimeout(renderActiveProfile, 300); });
+
+// === POLISHED LOGOUT PERSISTENCE & SAVED ACCOUNT REMOVAL ===
+const _origGetActiveProfile = getActiveProfile;
+getActiveProfile = function() {
+  if (localStorage.getItem("sc_logged_out") === "true") return null;
+  return _origGetActiveProfile();
+};
+
+const _origRenderActiveProfile = renderActiveProfile;
+renderActiveProfile = function() {
+  if (localStorage.getItem("sc_logged_out") === "true") {
+    openSavedAccountsView(true);
+    return;
+  }
+  _origRenderActiveProfile();
+};
+
+confirmFacebookLogout = function() {
+  const current = _origGetActiveProfile();
+  if (current) saveAccountToDevice(current);
+  localStorage.removeItem("sc_active_profile");
+  localStorage.setItem("sc_logged_out", "true");
+  openSavedAccountsView(true);
+};
+
+function removeSavedAccount(idx, e) {
+  e.stopPropagation();
+  const list = getSavedAccounts();
+  if (list.length <= 1) {
+    showAuthError("At least one wallet profile must remain or create a new account first.");
+    return;
+  }
+  list.splice(idx, 1);
+  localStorage.setItem("sc_saved_accounts", JSON.stringify(list));
+  openSavedAccountsView(localStorage.getItem("sc_logged_out") === "true");
+}
+
+openSavedAccountsView = function(lockedOut) {
+  injectAuthModal();
+  hideAllAuthViews();
+  document.getElementById("auth-modal-title").textContent = "ScholarCare Pay — Wallets";
+  document.getElementById("auth-close-btn").style.display = lockedOut ? "none" : "block";
+  const container = document.getElementById("saved-accounts-list");
+  container.innerHTML = "";
+  getSavedAccounts().forEach((acc, idx) => {
+    const row = document.createElement("div");
+    row.style.cssText = "display:flex;align-items:center;justify-content:space-between;padding:10px 12px;border:1px solid #cbd5e1;border-radius:12px;cursor:pointer;background:#f8fafc;gap:8px;";
+    row.innerHTML = `
+      <div style="flex:1;min-width:0;">
+        <div style="font-weight:700;font-size:14px;color:#0f172a;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${acc.name}</div>
+        <div style="font-size:11px;color:#0d9488;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;">${acc.customPointer}</div>
+        <div style="font-size:11px;color:#64748b;">${acc.email || acc.labelPrefix}</div>
+      </div>
+      <div style="display:flex;align-items:center;gap:6px;">
+        <span style="background:#4a154b;color:#fff;padding:6px 10px;border-radius:8px;font-size:11px;font-weight:700;">Log In</span>
+        <button onclick="removeSavedAccount(${idx}, event)" title="Remove from device" style="background:#e2e8f0;color:#475569;border:none;border-radius:8px;width:26px;height:26px;font-weight:bold;cursor:pointer;">✕</button>
+      </div>
+    `;
+    row.onclick = () => {
+      localStorage.removeItem("sc_logged_out");
+      localStorage.setItem("sc_active_profile", JSON.stringify(acc));
+      document.getElementById("auth-close-btn").style.display = "block";
+      closeAuthModal();
+      _origRenderActiveProfile();
+    };
+    container.appendChild(row);
+  });
+  document.getElementById("view-saved-accounts").style.display = "block";
+  document.getElementById("sc-auth-modal").style.display = "flex";
+};
+
+const _origSaveAccount = saveAccountToDevice;
+saveAccountToDevice = function(profile) {
+  localStorage.removeItem("sc_logged_out");
+  _origSaveAccount(profile);
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  const lb = document.getElementById("logout-btn");
+  if (lb) lb.onclick = logoutWallet;
+  if (localStorage.getItem("sc_logged_out") === "true") {
+    openSavedAccountsView(true);
+  }
+});
