@@ -25,3 +25,13 @@ A two-way, non-custodial **Open Payments & Interledger (ILP)** full-stack protot
 2. Open the folder: `cd scholarcare-pay`
 3. Start the server: `python3 server.py`
 4. Open `http://localhost:8080` in your browser (use demo PIN `1234` to authorize transfers).
+
+---
+
+## Live Hosted Demo
+* **Public App URL:** https://scholarcare-pay.onrender.com
+* **Demo GNAP Authorization PIN:** `1234`
+* **Multi-User Testing:** Open the live URL on any two smartphones over mobile data, tap **Switch User** on the second phone to customize the receiver's name and Payment Pointer, and execute a live `ETB → USD` or local hospital transfer.
+
+## AI Tools Disclosure
+In accordance with hackathon submission guidelines, AI assistance (Gemini) was used during development for architectural brainstorming around Open Payments / GNAP specifications, debugging SQLite and Python `http.server` deployment configurations, and structuring documentation. All system design decisions, integration logic, testing, and pitch preparation were authored and verified by the team.
