@@ -241,6 +241,6 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
 
 if __name__ == "__main__":
     init_db()
-    port = 8080
+    port = int(os.environ.get("PORT", 8080))
     print(f"ScholarCare Pay Full-Stack Server running on http://localhost:{port}")
     ThreadingHTTPServer(("0.0.0.0", port), ScholarCareHandler).serve_forever()
