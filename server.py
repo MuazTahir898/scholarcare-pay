@@ -142,14 +142,34 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             sent_real = False
             err_msg = ""
 
+            webhook_url = os.environ.get("GMAIL_WEBHOOK_URL", "").strip()
             resend_key = os.environ.get("RESEND_API_KEY", "").strip()
-            if resend_key and email:
+            subject = f"ScholarCare Pay Activation Code: {otp}"
+            html_body = f"<h2>ScholarCare Pay Verification</h2><p>Your 6-digit activation code is:</p><h1 style='letter-spacing:4px;color:#4a154b;'>{otp}</h1>"
+
+            if webhook_url and email:
+                try:
+                    payload = json.dumps({"to": email, "subject": subject, "html": html_body}).encode("utf-8")
+                    req = urllib.request.Request(
+                        webhook_url,
+                        data=payload,
+                        headers={"Content-Type": "application/json"},
+                        method="POST"
+                    )
+                    with urllib.request.urlopen(req, timeout=15) as resp:
+                        body = resp.read().decode("utf-8", errors="ignore")
+                        if '"ok":true' in body.replace(" ", ""):
+                            sent_real = True
+                except Exception as e:
+                    err_msg = str(e)
+
+            if not sent_real and resend_key and email:
                 try:
                     payload = json.dumps({
                         "from": "ScholarCare Pay <onboarding@resend.dev>",
                         "to": [email],
-                        "subject": f"ScholarCare Pay Activation Code: {otp}",
-                        "html": f"<h2>ScholarCare Pay Verification</h2><p>Your 6-digit activation code is:</p><h1 style='letter-spacing:4px;color:#4a154b;'>{otp}</h1>"
+                        "subject": subject,
+                        "html": html_body
                     }).encode("utf-8")
                     req = urllib.request.Request(
                         "https://api.resend.com/emails",
@@ -168,8 +188,6 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
                     err_msg = e.read().decode("utf-8", errors="ignore")
                 except Exception as e:
                     err_msg = str(e)
-            else:
-                err_msg = "RESEND_API_KEY is not set on Render Environment."
 
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
