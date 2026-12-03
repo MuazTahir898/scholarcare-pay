@@ -745,3 +745,18 @@ async function deleteCurrentAccount() {
   openSavedAccountsView(true);
   showAuthError("Your account has been deleted.");
 }
+
+// === ALLOW EMPTY SAVED ACCOUNTS LIST WITHOUT RESPAWNING DEFAULTS ===
+getSavedAccounts = function() {
+  const raw = localStorage.getItem("sc_saved_accounts");
+  if (raw === null) {
+    localStorage.setItem("sc_saved_accounts", JSON.stringify(DEFAULT_WALLETS));
+    return DEFAULT_WALLETS;
+  }
+  try {
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch (e) {
+    return [];
+  }
+};
