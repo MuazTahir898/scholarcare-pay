@@ -229,3 +229,60 @@ function handleProviderChange() {
   if (chip) chip.innerHTML = `${selected.ptr} &#128203;`;
   logProtocol('PROVIDER_SWITCHED', { provider: provider.toUpperCase(), paymentPointer: selected.ptr });
 }
+
+let currentRole = 'student';
+function toggleDemoRole() {
+  const btn = document.getElementById('role-btn');
+  const nameEl = document.querySelector('.acct-name') || document.querySelectorAll('.card-header div')[2];
+  const acctEl = document.querySelector('.acct-label');
+  const chipEl = document.querySelector('.pointer-chip');
+  if (currentRole === 'student') {
+    currentRole = 'receiver';
+    if (btn) btn.textContent = 'Role: Hospital Cashier (Phone B)';
+    if (acctEl) acctEl.textContent = 'CBE Merchant • 1000998877665';
+    if (chipEl) chipEl.innerHTML = '$wallet.cbe.et/ju.hospital &#128203;';
+    document.querySelectorAll('*').forEach(el => {
+      if (el.children.length === 0 && el.textContent.trim() === 'Muaz Tahir Aliyi') {
+        el.textContent = 'JU Hospital Lab Cashier';
+      }
+    });
+  } else {
+    location.reload();
+  }
+}
+
+function applyCustomProfile() {
+  const saved = localStorage.getItem('scholarcare_user');
+  if (!saved) return;
+  const user = JSON.parse(saved);
+  document.querySelectorAll('*').forEach(el => {
+    if (el.children.length === 0 && el.textContent.trim() === 'Muaz Tahir Aliyi') {
+      el.textContent = user.name;
+    }
+  });
+  const acctEl = document.querySelector('.acct-label');
+  const chipEl = document.querySelector('.pointer-chip');
+  if (acctEl) acctEl.textContent = `CBE Saving • ${user.account}`;
+  if (chipEl) chipEl.innerHTML = `${user.pointer} &#128203;`;
+}
+
+function openAccountSetup() {
+  const name = prompt('Enter your Full Name (e.g., Chara Tolosa):');
+  if (!name || !name.trim()) return;
+  const account = prompt('Enter your Account or Phone Number:', '1000' + Math.floor(100000000 + Math.random() * 900000000));
+  const slug = name.trim().toLowerCase().replace(/[^a-z0-9]+/g, '.');
+  const pointer = `$wallet.cbe.et/${slug}`;
+  localStorage.setItem('scholarcare_user', JSON.stringify({
+    name: name.trim(),
+    account: (account || '1000482917463').trim(),
+    pointer
+  }));
+  applyCustomProfile();
+  if (typeof logProtocol === 'function') {
+    logProtocol('ACCOUNT_OPENED', { holder: name.trim(), paymentPointer: pointer });
+  }
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+  setTimeout(applyCustomProfile, 150);
+});
