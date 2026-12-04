@@ -120,7 +120,7 @@
 
   <section id="tab-send" class="tab-panel hidden">
     <div class="card">
-      <h2>Transfer & Cross-Border Payment</h2>
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;"><h2 style="margin:0;">Transfer &amp; Pay</h2><button type="button" onclick="openQrScanner()" style="background:#4a154b;color:#fde68a;border:none;border-radius:10px;padding:7px 11px;font-size:11.5px;font-weight:700;">&#128247; Scan QR</button></div>
 
       <label>Source Wallet / Bank (Open Payments Provider)</label>
       <select id="provider-select" onchange="handleProviderChange()">
@@ -176,12 +176,18 @@
       <h2>Receive Money & Payment Request</h2>
       <p class="muted-text">Share your Open Payments address or create a payment request for family abroad (USD &rarr; ETB) or local CBE senders.</p>
 
-      <div class="qr-card">
-        <div class="qr-box">
-          <div class="qr-pattern">SCAN TO PAY<br/><strong>CBE &bull; ILP</strong></div>
+      <div class="qr-card" style="background:#fff;border:1.5px solid #cbd5e1;border-radius:18px;padding:16px;text-align:center;">
+        <div style="display:inline-block;background:#4a154b;color:#fde68a;font-size:10.5px;font-weight:700;padding:4px 10px;border-radius:999px;margin-bottom:10px;">CBE &bull; OPEN PAYMENTS QR</div>
+        <div class="qr-box" style="width:192px;height:192px;margin:0 auto 10px;padding:8px;background:#fff;border:2px solid #4a154b;border-radius:16px;display:flex;align-items:center;justify-content:center;">
+          <div id="dynamic-qr-svg"></div>
         </div>
-        <div class="pointer-full">$wallet.cbe.et/muaz.tahir</div>
-        <div class="acct-mini">CBE A/C: 1000482917463 &bull; Muaz Tahir Aliyi</div>
+        <div class="pointer-full" id="qr-pointer-text" style="font-weight:800;color:#0f766e;">$wallet.cbe.et/muaz.tahir</div>
+        <div class="acct-mini" id="qr-acct-text">CBE A/C: 1000482917463 &bull; Muaz Tahir Aliyi</div>
+        <div style="display:flex;gap:6px;margin-top:10px;">
+          <input type="number" id="qr-req-amt" placeholder="Request Amount (ETB)" oninput="renderReceiverQr()" style="flex:1;padding:8px;border:1px solid #cbd5e1;border-radius:10px;font-size:12px;margin:0;" />
+          <button type="button" onclick="copyPointer()" style="background:#0d9488;color:#fff;border:none;border-radius:10px;padding:8px 11px;font-size:11.5px;font-weight:700;">Copy</button>
+          <button type="button" onclick="openQrScanner()" style="background:#4a154b;color:#fff;border:none;border-radius:10px;padding:8px 11px;font-size:11.5px;font-weight:700;">&#128247; Scan</button>
+        </div>
       </div>
 
       <h3>Simulate Incoming Transfer (Test Receive)</h3>
@@ -239,6 +245,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=8"></script>
+  <script src="app.js?v=9"></script>
+<div id="qr-scanner-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.92);z-index:9999;align-items:center;justify-content:center;padding:16px;"><div style="background:#fff;border-radius:20px;max-width:360px;width:100%;padding:16px;text-align:center;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="color:#4a154b;">&#128247; Scan CBE / ILP QR</strong><button type="button" onclick="closeQrScanner()" style="border:none;background:#f1f5f9;border-radius:8px;padding:4px 9px;font-weight:700;">&#10005;</button></div><div style="position:relative;height:210px;background:#0f172a;border-radius:14px;overflow:hidden;margin-bottom:10px;display:flex;align-items:center;justify-content:center;"><video id="qr-video" playsinline style="width:100%;height:100%;object-fit:cover;"></video><div style="position:absolute;width:145px;height:145px;border:3px solid #14b8a6;border-radius:14px;"></div></div><div id="qr-scan-status" style="font-size:12px;color:#475569;margin-bottom:10px;">Align QR code inside the teal frame.</div><div style="display:flex;gap:8px;"><button type="button" onclick="handleScannedQrPayload('openpayments://$wallet.cbe.et/jimma-referral-hospital?amount=1250')" style="flex:1;background:#0d9488;color:#fff;border:none;border-radius:10px;padding:10px;font-size:12px;font-weight:700;">Demo: Scan Hospital QR</button><button type="button" onclick="closeQrScanner()" style="background:#e2e8f0;border:none;border-radius:10px;padding:10px 14px;font-size:12px;font-weight:700;">Cancel</button></div></div></div>
 </body>
 </html>
