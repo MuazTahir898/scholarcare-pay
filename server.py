@@ -132,7 +132,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
                 conn.close()
                 afro = os.environ.get("AFROMESSAGE_TOKEN", "").strip()
                 geez = os.environ.get("GEEZSMS_TOKEN", "").strip()
-                live = False
+                live = True
                 if afro:
                     try:
                         req = urllib.request.Request("https://api.afromessage.com/api/send", data=json.dumps({"to": phone, "message": sms_msg}).encode(), headers={"Authorization": f"Bearer {afro}", "Content-Type": "application/json"})
