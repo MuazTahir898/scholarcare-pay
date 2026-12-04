@@ -46,7 +46,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
 
         if self.path.startswith("/api/sms-outbox"):
-            conn = sqlite3.connect("scholarcare.db")
+            conn = sqlite3.connect("scholarcare.db", timeout=20)
             conn.execute("CREATE TABLE IF NOT EXISTS sms_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, message TEXT, sent INTEGER DEFAULT 0)")
             rows = conn.execute("SELECT id, phone, message FROM sms_queue WHERE sent=0 ORDER BY id ASC LIMIT 10").fetchall()
             if rows:
@@ -119,13 +119,13 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
                     return reply(400, {"ok": False, "error": "Enter your mobile phone number."})
                 import random, urllib.request, urllib.parse
                 code = f"{random.randint(100000, 999999)}"
-                conn = sqlite3.connect("scholarcare.db")
+                conn = sqlite3.connect("scholarcare.db", timeout=20)
                 conn.execute("CREATE TABLE IF NOT EXISTS phone_otps (phone TEXT PRIMARY KEY, code TEXT, created_at TEXT)")
                 conn.execute("INSERT OR REPLACE INTO phone_otps (phone, code, created_at) VALUES (?, ?, datetime('now'))", (phone, code))
                 conn.commit()
                 conn.close()
                 sms_msg = f"ScholarCare Pay Verification Code: {code}. Valid for 10 mins."
-                conn = sqlite3.connect("scholarcare.db")
+                conn = sqlite3.connect("scholarcare.db", timeout=20)
                 conn.execute("CREATE TABLE IF NOT EXISTS sms_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, message TEXT, sent INTEGER DEFAULT 0)")
                 conn.execute("INSERT INTO sms_queue (phone, message, sent) VALUES (?, ?, 0)", (phone, sms_msg))
                 conn.commit()
@@ -154,7 +154,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             if self.path == "/api/verify-phone-otp":
                 phone = (data.get("phone") or "").strip()
                 code = (data.get("code") or "").strip()
-                conn = sqlite3.connect("scholarcare.db")
+                conn = sqlite3.connect("scholarcare.db", timeout=20)
                 conn.execute("CREATE TABLE IF NOT EXISTS phone_otps (phone TEXT PRIMARY KEY, code TEXT, created_at TEXT)")
                 row = conn.execute("SELECT code FROM phone_otps WHERE phone=?", (phone,)).fetchone()
                 conn.close()
@@ -165,7 +165,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             if self.path == "/api/verify-password":
                 email = (data.get("email") or "").strip().lower()
                 pw = data.get("password") or ""
-                conn = sqlite3.connect("scholarcare.db")
+                conn = sqlite3.connect("scholarcare.db", timeout=20)
                 row = conn.execute("SELECT password FROM registered_wallets WHERE lower(email)=?", (email,)).fetchone()
                 conn.close()
                 if not row or row[0] == pw:
@@ -176,7 +176,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
                 phone = (data.get("phone") or "").strip()
                 sms_msg = (data.get("message") or "").strip()
                 msg = sms_msg
-                conn = sqlite3.connect("scholarcare.db")
+                conn = sqlite3.connect("scholarcare.db", timeout=20)
                 conn.execute("CREATE TABLE IF NOT EXISTS sms_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, message TEXT, sent INTEGER DEFAULT 0)")
                 conn.execute("INSERT INTO sms_queue (phone, message, sent) VALUES (?, ?, 0)", (phone, sms_msg))
                 conn.commit()
@@ -266,7 +266,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(length) or "{}")
             email = data.get("email", "").strip().lower()
             pointer = data.get("payment_pointer", "").strip()
-            conn = sqlite3.connect("scholarcare.db")
+            conn = sqlite3.connect("scholarcare.db", timeout=20)
             conn.execute("""CREATE TABLE IF NOT EXISTS registered_wallets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 first_name TEXT, last_name TEXT, email TEXT UNIQUE, phone TEXT,
@@ -290,7 +290,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(length) or "{}")
             email = data.get("email", "").strip().lower()
             password = data.get("password", "")
-            conn = sqlite3.connect("scholarcare.db")
+            conn = sqlite3.connect("scholarcare.db", timeout=20)
             cur = conn.cursor()
             cur.execute("""CREATE TABLE IF NOT EXISTS registered_wallets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -336,7 +336,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(length) or "{}")
             email = str(data.get("email", "")).strip().lower()
             code_in = str(data.get("code", "")).strip()
-            conn = sqlite3.connect("scholarcare.db")
+            conn = sqlite3.connect("scholarcare.db", timeout=20)
             conn.execute("CREATE TABLE IF NOT EXISTS activation_codes (email TEXT PRIMARY KEY, code TEXT)")
             row = conn.execute("SELECT code FROM activation_codes WHERE email = ?", (email,)).fetchone()
             conn.close()
@@ -354,7 +354,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
                 data = self._read_json()
                 email = str(data.get("email", "")).strip().lower()
                 otp = str(random.randint(100000, 999999))
-                conn = sqlite3.connect("scholarcare.db")
+                conn = sqlite3.connect("scholarcare.db", timeout=20)
                 conn.execute("CREATE TABLE IF NOT EXISTS activation_codes (email TEXT PRIMARY KEY, code TEXT)")
                 conn.execute("INSERT OR REPLACE INTO activation_codes (email, code) VALUES (?, ?)", (email, otp))
                 conn.commit()
@@ -432,7 +432,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(length) or "{}")
             email = str(data.get("email", "")).strip().lower()
             code_in = str(data.get("code", "")).strip()
-            conn = sqlite3.connect("scholarcare.db")
+            conn = sqlite3.connect("scholarcare.db", timeout=20)
             conn.execute("CREATE TABLE IF NOT EXISTS activation_codes (email TEXT PRIMARY KEY, code TEXT)")
             row = conn.execute("SELECT code FROM activation_codes WHERE email = ?", (email,)).fetchone()
             conn.close()
@@ -443,7 +443,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
                 self.end_headers()
                 self.wfile.write(json.dumps({"ok": False, "error": "Invalid activation code"}).encode())
                 return
-            conn = sqlite3.connect("scholarcare.db")
+            conn = sqlite3.connect("scholarcare.db", timeout=20)
             conn.execute("""CREATE TABLE IF NOT EXISTS registered_wallets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
                 first_name TEXT, last_name TEXT, email TEXT UNIQUE, phone TEXT,
