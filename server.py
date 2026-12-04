@@ -254,7 +254,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
                 VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (
                 data.get("first_name"), data.get("last_name"), email,
                 data.get("password"), data.get("role"), data.get("org_name", ""),
-                data.get("account_number"), data.get("payment_pointer"), data.get("balance_etb", 35000.00)
+                data.get("account_number"), data.get("payment_pointer"), data.get("balance_etb", 0.00)
             ))
             conn.commit()
             conn.close()

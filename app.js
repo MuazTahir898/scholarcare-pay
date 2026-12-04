@@ -645,7 +645,7 @@ async function finishWalletGeneration() {
   const account = "1000" + Math.floor(100000000 + Math.random() * 900000000);
   const pointer = role === "university" ? `$wallet.global-uni.edu/${slug}` : `$wallet.cbe.et/${slug}`;
   const labelPrefix = role === "hospital" ? "CBE Hospital Merchant" : role === "university" ? "Global Uni USD/ETB" : role === "patient" ? "CBE Patient Health" : "CBE Student Saving";
-  const startBalance = (role === "hospital" || role === "university") ? 150000.00 : 35000.00;
+  const startBalance = 0.00;
   try {
     await fetch("/api/register", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ first_name: pendingUser.fname, last_name: pendingUser.lname, email: pendingUser.email, password: pendingUser.pass, code: pendingUser.code, role, org_name: orgName, account_number: account, payment_pointer: pointer, balance_etb: startBalance }) });
   } catch (e) {}
