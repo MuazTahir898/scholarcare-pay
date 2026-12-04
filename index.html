@@ -56,12 +56,12 @@
     </div>
   </header>
 
-  <nav class="nav-tabs">
-    <button class="nav-btn active" id="nav-home" onclick="showTab('home')">Home</button>
-    <button class="nav-btn" id="nav-send" onclick="showTab('send')">Send / Pay</button>
-    <button class="nav-btn" id="nav-receive" onclick="showTab('receive')">Receive</button>
-    <button class="nav-btn" id="nav-history" onclick="showTab('history')">Statement</button>
-    <button class="nav-btn" id="nav-logs" onclick="showTab('logs')">ILP Logs</button>
+  <nav class="nav-tabs" style="display:flex;gap:6px;overflow-x:auto;flex-wrap:nowrap;scrollbar-width:none;">
+    <button style="flex:1;white-space:nowrap;padding:9px 8px;font-size:12px;" class="nav-btn active" id="nav-home" onclick="showTab('home')">Home</button>
+    <button style="flex:1;white-space:nowrap;padding:9px 8px;font-size:12px;" class="nav-btn" id="nav-send" onclick="showTab('send')">Send / Pay</button>
+    <button style="flex:1;white-space:nowrap;padding:9px 8px;font-size:12px;" class="nav-btn" id="nav-receive" onclick="showTab('receive')">Receive</button>
+    <button style="flex:1;white-space:nowrap;padding:9px 8px;font-size:12px;" class="nav-btn" id="nav-history" onclick="showTab('history')">Statement</button>
+    <button style="flex:1;white-space:nowrap;padding:9px 8px;font-size:12px;" class="nav-btn" id="nav-logs" onclick="showTab('logs')">ILP Logs</button>
   </nav>
 
   <section id="tab-home" class="tab-panel">
@@ -239,6 +239,6 @@
     </div>
   </div>
 
-  <script src="app.js?v=7"></script>
+  <script src="app.js?v=8"></script>
 </body>
 </html>

@@ -1112,3 +1112,36 @@ if (typeof _prevRenderCard === "function") {
     refreshCardEquiv();
   };
 }
+
+
+// === FIX TAB SWITCHING FOR HOME TAB & HIDE USD HINT WHEN MASKED ===
+window.showTab = function(tabName) {
+  ["home", "send", "receive", "history", "logs"].forEach(name => {
+    const panel = document.getElementById("tab-" + name);
+    const btn = document.getElementById("nav-" + name);
+    if (panel) {
+      if (name === tabName) {
+        panel.classList.remove("hidden");
+        panel.style.display = "block";
+      } else {
+        panel.classList.add("hidden");
+        panel.style.display = "none";
+      }
+    }
+    if (btn) {
+      btn.classList.toggle("active", name === tabName);
+    }
+  });
+  if (tabName === "history" && typeof renderHistory === "function") renderHistory();
+};
+
+const _origToggleBal = window.toggleBalance;
+window.toggleBalance = function() {
+  if (typeof _origToggleBal === "function") _origToggleBal();
+  setTimeout(refreshCardEquiv, 0);
+};
+
+document.addEventListener("DOMContentLoaded", () => {
+  showTab("home");
+  refreshCardEquiv();
+});
