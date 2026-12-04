@@ -349,75 +349,79 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             return
 
         if self.path == "/api/send-code":
-            import urllib.request, urllib.error
-            length = int(self.headers.get("Content-Length", 0))
-            data = json.loads(self.rfile.read(length) or "{}")
-            email = str(data.get("email", "")).strip().lower()
-            otp = str(random.randint(100000, 999999))
-            conn = sqlite3.connect("scholarcare.db")
-            conn.execute("CREATE TABLE IF NOT EXISTS activation_codes (email TEXT PRIMARY KEY, code TEXT)")
-            conn.execute("INSERT OR REPLACE INTO activation_codes (email, code) VALUES (?, ?)", (email, otp))
-            conn.commit()
-            conn.close()
-            sent_real = False
-            err_msg = ""
+            import os, traceback, urllib.request, urllib.error
+            try:
+                length = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(length) or "{}")
+                email = str(data.get("email", "")).strip().lower()
+                otp = str(random.randint(100000, 999999))
+                conn = sqlite3.connect("scholarcare.db")
+                conn.execute("CREATE TABLE IF NOT EXISTS activation_codes (email TEXT PRIMARY KEY, code TEXT)")
+                conn.execute("INSERT OR REPLACE INTO activation_codes (email, code) VALUES (?, ?)", (email, otp))
+                conn.commit()
+                conn.close()
+                sent_real = False
+                err_msg = ""
 
-            webhook_url = os.environ.get("GMAIL_WEBHOOK_URL", "").strip()
-            resend_key = os.environ.get("RESEND_API_KEY", "").strip()
-            subject = "Verify your ScholarCare Pay account"
-            plain_body = f"Hello,\n\nYour ScholarCare Pay verification code is: {otp}\n\nEnter this 6-digit code in the app to activate your wallet. If you did not request this, you can safely ignore this message.\n\n- ScholarCare Pay Team"
-            html_body = (
-                "<div style='font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:10px;'>"
-                "<h2 style='color:#4a154b;margin-top:0;'>ScholarCare Pay</h2>"
-                "<p style='color:#334155;'>Hello,</p>"
-                "<p style='color:#334155;'>Use the 6-digit verification code below to activate your wallet:</p>"
-                f"<div style='font-size:28px;font-weight:bold;letter-spacing:6px;background:#f8fafc;color:#0f172a;padding:14px;text-align:center;border-radius:8px;margin:16px 0;'>{otp}</div>"
-                "<p style='color:#64748b;font-size:13px;'>If you did not request this code, please ignore this email.</p>"
-                "</div>"
-            )
+                webhook_url = os.environ.get("GMAIL_WEBHOOK_URL", "").strip()
+                resend_key = os.environ.get("RESEND_API_KEY", "").strip()
+                subject = "Verify your ScholarCare Pay account"
+                plain_body = f"Hello,\n\nYour ScholarCare Pay verification code is: {otp}\n\nEnter this 6-digit code in the app to activate your wallet. If you did not request this, you can safely ignore this message.\n\n- ScholarCare Pay Team"
+                html_body = (
+                    "<div style='font-family:Arial,sans-serif;max-width:480px;margin:0 auto;padding:20px;border:1px solid #e2e8f0;border-radius:10px;'>"
+                    "<h2 style='color:#4a154b;margin-top:0;'>ScholarCare Pay</h2>"
+                    "<p style='color:#334155;'>Hello,</p>"
+                    "<p style='color:#334155;'>Use the 6-digit verification code below to activate your wallet:</p>"
+                    f"<div style='font-size:28px;font-weight:bold;letter-spacing:6px;background:#f8fafc;color:#0f172a;padding:14px;text-align:center;border-radius:8px;margin:16px 0;'>{otp}</div>"
+                    "<p style='color:#64748b;font-size:13px;'>If you did not request this code, please ignore this email.</p>"
+                    "</div>"
+                )
 
-            if webhook_url and email:
-                try:
-                    payload = json.dumps({"to": email, "subject": subject, "html": html_body, "body": plain_body, "code": otp}).encode("utf-8")
-                    req = urllib.request.Request(
-                        webhook_url,
-                        data=payload,
-                        headers={"Content-Type": "application/json"},
-                        method="POST"
-                    )
-                    with urllib.request.urlopen(req, timeout=15) as resp:
-                        body = resp.read().decode("utf-8", errors="ignore")
-                        if '"ok":true' in body.replace(" ", ""):
-                            sent_real = True
-                except Exception as e:
-                    err_msg = str(e)
+                if webhook_url and email:
+                    try:
+                        payload = json.dumps({"to": email, "subject": subject, "html": html_body, "body": plain_body, "code": otp}).encode("utf-8")
+                        req = urllib.request.Request(
+                            webhook_url,
+                            data=payload,
+                            headers={"Content-Type": "application/json"},
+                            method="POST"
+                        )
+                        with urllib.request.urlopen(req, timeout=15) as resp:
+                            body = resp.read().decode("utf-8", errors="ignore")
+                            if '"ok":true' in body.replace(" ", ""):
+                                sent_real = True
+                    except Exception as e:
+                        err_msg = str(e)
 
-            if not sent_real and resend_key and email:
-                try:
-                    payload = json.dumps({
-                        "from": "ScholarCare Pay <onboarding@resend.dev>",
-                        "to": [email],
-                        "subject": subject,
-                        "html": html_body
-                    }).encode("utf-8")
-                    req = urllib.request.Request(
-                        "https://api.resend.com/emails",
-                        data=payload,
-                        headers={
-                            "Authorization": f"Bearer {resend_key}",
-                            "Content-Type": "application/json",
-                            "User-Agent": "ScholarCarePay/1.0"
-                        },
-                        method="POST"
-                    )
-                    with urllib.request.urlopen(req, timeout=10) as resp:
-                        if resp.status in (200, 201):
-                            sent_real = True
-                except urllib.error.HTTPError as e:
-                    err_msg = e.read().decode("utf-8", errors="ignore")
-                except Exception as e:
-                    err_msg = str(e)
-
+                if not sent_real and resend_key and email:
+                    try:
+                        payload = json.dumps({
+                            "from": "ScholarCare Pay <onboarding@resend.dev>",
+                            "to": [email],
+                            "subject": subject,
+                            "html": html_body
+                        }).encode("utf-8")
+                        req = urllib.request.Request(
+                            "https://api.resend.com/emails",
+                            data=payload,
+                            headers={
+                                "Authorization": f"Bearer {resend_key}",
+                                "Content-Type": "application/json",
+                                "User-Agent": "ScholarCarePay/1.0"
+                            },
+                            method="POST"
+                        )
+                        with urllib.request.urlopen(req, timeout=10) as resp:
+                            if resp.status in (200, 201):
+                                sent_real = True
+                    except urllib.error.HTTPError as e:
+                        err_msg = e.read().decode("utf-8", errors="ignore")
+                    except Exception as e:
+                        err_msg = str(e)
+            except Exception as fatal_err:
+                otp = locals().get("otp") or str(random.randint(100000, 999999))
+                sent_real = False
+                err_msg = f"{type(fatal_err).__name__}: {fatal_err}"
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
