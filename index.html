@@ -165,7 +165,7 @@
         <div class="q-line"><span>Open Payments Fee (0.4%):</span> <strong id="q-fee">25.70 ETB</strong></div>
         <div class="q-line total"><span>Total Debit (CBE ETB):</span> <strong id="q-total">6,450.70 ETB</strong></div>
         <button class="btn btn-gold" onclick="openPinModal()">
-          Confirm & Enter CBE PIN (GNAP)
+          Confirm &amp; Enter Account Password
         </button>
       </div>
     </div>
@@ -244,8 +244,8 @@
       <div class="modal-badge">CBE Identity Provider (IdP) &bull; GNAP</div>
       <h3>Authorize Account Debit</h3>
       <p id="modal-summary"></p>
-      <label>Enter 4-Digit CBE Mobile PIN (Demo: 1234)</label>
-      <input type="password" id="pin-field" maxlength="4" inputmode="numeric" placeholder="••••" />
+      <label>Enter Your Account Password (Set at Registration)</label>
+      <input type="password" id="pin-field" placeholder="Enter your account password" />
       <button class="btn btn-primary" onclick="executeTransfer()">Authorize & Settle Instantly</button>
       <button class="btn btn-cancel" onclick="closePinModal()">Cancel</button>
     </div>
@@ -261,7 +261,17 @@
     </div>
   </div>
 
-  <script src="app.js?v=11"></script>
+  <script src="app.js?v=12"></script>
 <div id="qr-scanner-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.92);z-index:9999;align-items:center;justify-content:center;padding:16px;"><div style="background:#fff;border-radius:20px;max-width:360px;width:100%;padding:16px;text-align:center;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="color:#4a154b;">&#128247; Scan ScholarCare Wallet QR</strong><button type="button" onclick="closeQrScanner()" style="border:none;background:#f1f5f9;border-radius:8px;padding:4px 9px;font-weight:700;">&#10005;</button></div><div style="position:relative;height:210px;background:#0f172a;border-radius:14px;overflow:hidden;margin-bottom:10px;display:flex;align-items:center;justify-content:center;"><video id="qr-video" playsinline style="width:100%;height:100%;object-fit:cover;"></video><div style="position:absolute;width:145px;height:145px;border:3px solid #14b8a6;border-radius:14px;"></div></div><div id="qr-scan-status" style="font-size:12px;color:#475569;margin-bottom:10px;">Align QR code inside the teal frame.</div><div style="display:flex;gap:8px;"><button type="button" onclick="handleScannedQrPayload('openpayments://$wallet.cbe.et/jimma-referral-hospital?amount=1250')" style="flex:1;background:#0d9488;color:#fff;border:none;border-radius:10px;padding:10px;font-size:12px;font-weight:700;">Demo: Scan Hospital QR</button><button type="button" onclick="closeQrScanner()" style="background:#e2e8f0;border:none;border-radius:10px;padding:10px 14px;font-size:12px;font-weight:700;">Cancel</button></div></div></div>
+
+<div id="sc-sms-banner" style="display:none;position:fixed;top:12px;left:50%;transform:translateX(-50%);width:92%;max-width:410px;background:#0f172a;color:#f8fafc;border:1.5px solid #14b8a6;border-radius:16px;padding:12px 14px;z-index:99999;box-shadow:0 14px 30px rgba(0,0,0,0.4);">
+  <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px;">
+    <span style="font-size:11px;font-weight:800;color:#5eead4;">&#128172; SMS ALERT &bull; ScholarCare Pay</span>
+    <button type="button" onclick="document.getElementById('sc-sms-banner').style.display='none'" style="background:none;border:none;color:#94a3b8;font-weight:700;cursor:pointer;">&#10005;</button>
+  </div>
+  <div id="sc-sms-phone" style="font-size:10.5px;color:#fde68a;margin-bottom:4px;">To: +251923632598</div>
+  <div id="sc-sms-text" style="font-size:12px;line-height:1.45;color:#e2e8f0;"></div>
+</div>
+
 </body>
 </html>

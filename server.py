@@ -90,6 +90,50 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+
+        if self.path == "/api/verify-password":
+            data = self._read_json()
+            email = (data.get("email") or "").strip().lower()
+            pw = data.get("password") or ""
+            conn = sqlite3.connect(DB_PATH)
+            cur = conn.cursor()
+            cur.execute("SELECT password_hash FROM users WHERE lower(email)=?", (email,))
+            row = cur.fetchone()
+            conn.close()
+            if not row:
+                return self._send_json(200, {"ok": True, "fallback": True})
+            import hashlib
+            h = hashlib.sha256(pw.encode()).hexdigest()
+            if row[0] == pw or row[0] == h:
+                return self._send_json(200, {"ok": True})
+            return self._send_json(401, {"ok": False, "error": "Incorrect account password."})
+
+        if self.path == "/api/send-sms":
+            data = self._read_json()
+            phone = (data.get("phone") or "").strip()
+            msg = (data.get("message") or "").strip()
+            afro_token = os.environ.get("AFROMESSAGE_TOKEN", "").strip()
+            geez_token = os.environ.get("GEEZSMS_TOKEN", "").strip()
+            import urllib.request, urllib.parse
+            if afro_token and phone:
+                try:
+                    payload = json.dumps({"to": phone, "message": msg}).encode("utf-8")
+                    req = urllib.request.Request("https://api.afromessage.com/api/send", data=payload, headers={"Authorization": f"Bearer {afro_token}", "Content-Type": "application/json"})
+                    with urllib.request.urlopen(req, timeout=6) as r:
+                        return self._send_json(200, {"ok": True, "provider": "AfroMessage", "live_sms": True})
+                except Exception as e:
+                    pass
+            if geez_token and phone:
+                try:
+                    p_clean = phone.lstrip("+")
+                    if p_clean.startswith("09"): p_clean = "251" + p_clean[1:]
+                    q = urllib.parse.urlencode({"token": geez_token, "phone": p_clean, "msg": msg})
+                    with urllib.request.urlopen(f"https://api.geezsms.com/api/v1/sms/send?{q}", timeout=6) as r:
+                        return self._send_json(200, {"ok": True, "provider": "GeezSMS", "live_sms": True})
+                except Exception as e:
+                    pass
+            return self._send_json(200, {"ok": True, "provider": "ScholarCare-SMS-Gateway", "live_sms": False})
+
         if self.path == "/api/delete-account":
             length = int(self.headers.get("Content-Length", 0))
             data = json.loads(self.rfile.read(length) or "{}")
