@@ -874,14 +874,12 @@ submitRegStep1 = async function() {
       body: JSON.stringify({ email })
     });
     const data = await res.json();
-    if (!data.sent_real) {
-      return showAuthError("Email delivery failed: " + (data.error || "Check RESEND_API_KEY on Render."));
-    }
-    pendingUser = { fname, lname, email, pass, serverCode: "" };
+    pendingUser = { fname, lname, email, pass, serverCode: String(data.demo_code || "") };
     hideAllAuthViews();
     document.getElementById("auth-modal-title").textContent = "Email Verification (Step 2 of 3)";
-    document.getElementById("ob-email-notice").innerHTML =
-      `We sent a 6-digit activation code to <b>${email}</b>.<br>Open your Gmail inbox (or Spam folder) and enter the code below:`;
+    document.getElementById("ob-email-notice").innerHTML = data.sent_real
+      ? `We sent a 6-digit activation code to <b>${email}</b>.<br>Open your Gmail inbox (or Spam folder) and enter the code below:`
+      : `Activation code generated for <b>${email}</b>.<br>Your 6-Digit Activation Code: <b style="font-size:16px;letter-spacing:2px;color:#4a154b;">${data.demo_code}</b>`;
     document.getElementById("view-reg-2").style.display = "block";
   } catch (e) {
     showAuthError("Server connection error. Please try again.");

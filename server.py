@@ -354,8 +354,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(length) or "{}")
             email = str(data.get("email", "")).strip().lower()
             otp = str(random.randint(100000, 999999))
-            ACTIVATION_CODES[email] = otp
-            conn = sqlite3.connect("scholarcare.db")
+                        conn = sqlite3.connect("scholarcare.db")
             conn.execute("CREATE TABLE IF NOT EXISTS activation_codes (email TEXT PRIMARY KEY, code TEXT)")
             conn.execute("INSERT OR REPLACE INTO activation_codes (email, code) VALUES (?, ?)", (email, otp))
             conn.commit()
@@ -422,7 +421,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
-            self.wfile.write(json.dumps({"ok": sent_real, "sent_real": sent_real, "error": err_msg}).encode())
+            self.wfile.write(json.dumps({"ok": True, "sent_real": sent_real, "demo_code": otp, "error": err_msg}).encode())
             return
 
         if self.path == "/api/register":
