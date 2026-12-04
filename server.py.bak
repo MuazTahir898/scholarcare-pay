@@ -1,0 +1,416 @@
+#!/usr/bin/env python3
+import random, smtplib
+from email.message import EmailMessage
+ACTIVATION_CODES = {}
+import json
+import os
+import random
+import sqlite3
+from datetime import datetime
+from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
+
+DB_PATH = "scholarcare.db"
+SCHEMA_PATH = "schema.sql"
+FX_RATE = 128.50
+
+
+def init_db():
+    conn = sqlite3.connect(DB_PATH)
+    with open(SCHEMA_PATH, "r", encoding="utf-8") as f:
+        conn.executescript(f.read())
+    conn.commit()
+    conn.close()
+
+
+def get_db():
+    conn = sqlite3.connect(DB_PATH)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+class ScholarCareHandler(SimpleHTTPRequestHandler):
+    def send_json(self, status_code, payload):
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status_code)
+        self.send_header("Content-Type", "application/json")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+    def read_json(self):
+        length = int(self.headers.get("Content-Length", 0))
+        if length == 0:
+            return {}
+        return json.loads(self.rfile.read(length).decode("utf-8"))
+
+    def do_GET(self):
+        if self.path == "/api/account":
+            conn = get_db()
+            user = conn.execute("SELECT * FROM users WHERE user_id = 1").fetchone()
+            txs = conn.execute(
+                "SELECT * FROM transactions ORDER BY rowid DESC LIMIT 30"
+            ).fetchall()
+            conn.close()
+            return self.send_json(
+                200,
+                {
+                    "user": dict(user),
+                    "transactions": [dict(t) for t in txs],
+                    "fxRate": FX_RATE,
+                },
+            )
+        return super().do_GET()
+
+    def do_POST(self):
+        if self.path == "/api/delete-account":
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length) or "{}")
+            email = data.get("email", "").strip().lower()
+            pointer = data.get("payment_pointer", "").strip()
+            conn = sqlite3.connect("scholarcare.db")
+            conn.execute("""CREATE TABLE IF NOT EXISTS registered_wallets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                first_name TEXT, last_name TEXT, email TEXT UNIQUE,
+                password TEXT, role TEXT, org_name TEXT,
+                account_number TEXT, payment_pointer TEXT, balance_etb REAL
+            )""")
+            if email:
+                conn.execute("DELETE FROM registered_wallets WHERE email=?", (email,))
+            if pointer:
+                conn.execute("DELETE FROM registered_wallets WHERE payment_pointer=?", (pointer,))
+            conn.commit()
+            conn.close()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"ok": True}).encode())
+            return
+
+        if self.path == "/api/login":
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length) or "{}")
+            email = data.get("email", "").strip().lower()
+            password = data.get("password", "")
+            conn = sqlite3.connect("scholarcare.db")
+            cur = conn.cursor()
+            cur.execute("""CREATE TABLE IF NOT EXISTS registered_wallets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                first_name TEXT, last_name TEXT, email TEXT UNIQUE,
+                password TEXT, role TEXT, org_name TEXT,
+                account_number TEXT, payment_pointer TEXT, balance_etb REAL
+            )""")
+            cur.execute(
+                "SELECT first_name, last_name, role, org_name, account_number, payment_pointer, balance_etb FROM registered_wallets WHERE email=? AND password=?",
+                (email, password)
+            )
+            row = cur.fetchone()
+            conn.close()
+            if not row:
+                self.send_response(401)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"ok": False, "error": "Invalid email or password"}).encode())
+                return
+            fname, lname, role, org_name, account, pointer, bal = row
+            full_name = f"{fname} {lname}"
+            display_name = f"{org_name} ({full_name})" if role in ("hospital", "university") and org_name else full_name
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({
+                "ok": True,
+                "profile": {
+                    "name": display_name,
+                    "account": account,
+                    "phone": email.split("@")[0],
+                    "slug": pointer.split("/")[-1],
+                    "customPointer": pointer,
+                    "balance": bal,
+                    "labelPrefix": "CBE Hospital Merchant" if role == "hospital" else ("Global Uni USD/ETB" if role == "university" else "CBE Wallet"),
+                    "roleType": role
+                }
+            }).encode())
+            return
+
+        if self.path == "/api/send-code":
+            import urllib.request, urllib.error
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length) or "{}")
+            email = data.get("email", "").strip().lower()
+            otp = str(random.randint(100000, 999999))
+            ACTIVATION_CODES[email] = otp
+            sent_real = False
+            err_msg = ""
+
+            webhook_url = os.environ.get("GMAIL_WEBHOOK_URL", "").strip()
+            resend_key = os.environ.get("RESEND_API_KEY", "").strip()
+            subject = f"ScholarCare Pay Activation Code: {otp}"
+            html_body = f"<h2>ScholarCare Pay Verification</h2><p>Your 6-digit activation code is:</p><h1 style='letter-spacing:4px;color:#4a154b;'>{otp}</h1>"
+
+            if webhook_url and email:
+                try:
+                    payload = json.dumps({"to": email, "subject": subject, "html": html_body}).encode("utf-8")
+                    req = urllib.request.Request(
+                        webhook_url,
+                        data=payload,
+                        headers={"Content-Type": "application/json"},
+                        method="POST"
+                    )
+                    with urllib.request.urlopen(req, timeout=15) as resp:
+                        body = resp.read().decode("utf-8", errors="ignore")
+                        if '"ok":true' in body.replace(" ", ""):
+                            sent_real = True
+                except Exception as e:
+                    err_msg = str(e)
+
+            if not sent_real and resend_key and email:
+                try:
+                    payload = json.dumps({
+                        "from": "ScholarCare Pay <onboarding@resend.dev>",
+                        "to": [email],
+                        "subject": subject,
+                        "html": html_body
+                    }).encode("utf-8")
+                    req = urllib.request.Request(
+                        "https://api.resend.com/emails",
+                        data=payload,
+                        headers={
+                            "Authorization": f"Bearer {resend_key}",
+                            "Content-Type": "application/json",
+                            "User-Agent": "ScholarCarePay/1.0"
+                        },
+                        method="POST"
+                    )
+                    with urllib.request.urlopen(req, timeout=10) as resp:
+                        if resp.status in (200, 201):
+                            sent_real = True
+                except urllib.error.HTTPError as e:
+                    err_msg = e.read().decode("utf-8", errors="ignore")
+                except Exception as e:
+                    err_msg = str(e)
+
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"ok": sent_real, "sent_real": sent_real, "error": err_msg}).encode())
+            return
+
+        if self.path == "/api/register":
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length) or "{}")
+            email = data.get("email", "").strip().lower()
+            code_in = data.get("code", "").strip()
+            expected = ACTIVATION_CODES.get(email)
+            if expected and code_in != expected:
+                self.send_response(400)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps({"ok": False, "error": "Invalid activation code"}).encode())
+                return
+            conn = sqlite3.connect("scholarcare.db")
+            conn.execute("""CREATE TABLE IF NOT EXISTS registered_wallets (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                first_name TEXT, last_name TEXT, email TEXT UNIQUE,
+                password TEXT, role TEXT, org_name TEXT,
+                account_number TEXT, payment_pointer TEXT, balance_etb REAL
+            )""")
+            conn.execute("""INSERT OR REPLACE INTO registered_wallets
+                (first_name, last_name, email, password, role, org_name, account_number, payment_pointer, balance_etb)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)""", (
+                data.get("first_name"), data.get("last_name"), email,
+                data.get("password"), data.get("role"), data.get("org_name", ""),
+                data.get("account_number"), data.get("payment_pointer"), data.get("balance_etb", 35000.00)
+            ))
+            conn.commit()
+            conn.close()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"ok": True}).encode())
+            return
+
+        data = self.read_json()
+
+        # 1. Create Open Payments Incoming Invoice + Quote in SQLite
+        if self.path == "/api/quote":
+            tx_type = data.get("txType", "scholarship")
+            dest = data.get("dest", "").strip()
+            amt = float(data.get("amount", 0))
+            note = data.get("note", "ScholarCare Payment").strip()
+
+            if not dest or amt <= 0:
+                return self.send_json(400, {"error": "Invalid recipient or amount."})
+
+            if tx_type == "scholarship":
+                base_etb = amt * FX_RATE
+                fee_etb = round(base_etb * 0.004, 2)
+                debit_etb = round(base_etb + fee_etb, 2)
+                recv_currency = "USD"
+            else:
+                fee_etb = 0.00
+                debit_etb = round(amt, 2)
+                recv_currency = "ETB"
+
+            conn = get_db()
+            user = conn.execute("SELECT balance_etb FROM users WHERE user_id = 1").fetchone()
+            if debit_etb > user["balance_etb"]:
+                conn.close()
+                return self.send_json(
+                    400,
+                    {
+                        "error": f"Insufficient CBE balance. Need {debit_etb:,.2f} ETB, available {user['balance_etb']:,.2f} ETB."
+                    },
+                )
+
+            quote_id = f"QTE-{random.randint(100000, 999999)}"
+            conn.execute(
+                """INSERT INTO quotes
+                   (quote_id, tx_type, sender_pointer, receiver_pointer, receive_amount, receive_currency, debit_amount_etb, fee_etb, fx_rate, note)
+                   VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)""",
+                (
+                    quote_id,
+                    tx_type,
+                    "$wallet.cbe.et/muaz.tahir",
+                    dest,
+                    amt,
+                    recv_currency,
+                    debit_etb,
+                    fee_etb,
+                    FX_RATE,
+                    note,
+                ),
+            )
+            conn.commit()
+            conn.close()
+
+            return self.send_json(
+                200,
+                {
+                    "quoteId": quote_id,
+                    "receiveAmount": amt,
+                    "receiveCurrency": recv_currency,
+                    "debitAmountEtb": debit_etb,
+                    "feeEtb": fee_etb,
+                    "fxRate": FX_RATE,
+                    "receiverPointer": dest,
+                },
+            )
+
+        # 2. Authorize GNAP PIN & Execute Atomic SQLite Settlement
+        if self.path == "/api/settle":
+            quote_id = data.get("quoteId")
+            pin = str(data.get("pin", ""))
+            if len(pin) < 4:
+                return self.send_json(400, {"error": "Enter a valid 4-digit CBE PIN."})
+
+            conn = get_db()
+            quote = conn.execute("SELECT * FROM quotes WHERE quote_id = ?", (quote_id,)).fetchone()
+            if not quote or quote["status"] != "QUOTED":
+                conn.close()
+                return self.send_json(400, {"error": "Quote not found or already settled."})
+
+            user = conn.execute("SELECT balance_etb FROM users WHERE user_id = 1").fetchone()
+            if quote["debit_amount_etb"] > user["balance_etb"]:
+                conn.close()
+                return self.send_json(400, {"error": "Insufficient funds."})
+
+            new_balance = round(user["balance_etb"] - quote["debit_amount_etb"], 2)
+            tx_ref = f"FT{random.randint(2633700000, 2633799999)}"
+            grant_id = f"GNAP-{random.randint(10000, 99999)}"
+            foreign_info = (
+                f"{quote['receive_amount']:.2f} USD @ {quote['fx_rate']}"
+                if quote["receive_currency"] == "USD"
+                else "Local ETB Instant"
+            )
+
+            conn.execute("UPDATE users SET balance_etb = ? WHERE user_id = 1", (new_balance,))
+            conn.execute("UPDATE quotes SET status = 'COMPLETED' WHERE quote_id = ?", (quote_id,))
+            conn.execute(
+                """INSERT INTO transactions
+                   (tx_reference, direction, title, counterparty, amount_etb, foreign_info, gnap_grant_id, webhook_event)
+                   VALUES (?, 'DEBIT', ?, ?, ?, ?, ?, 'outgoing_payment.completed')""",
+                (
+                    tx_ref,
+                    quote["note"],
+                    quote["receiver_pointer"],
+                    quote["debit_amount_etb"],
+                    foreign_info,
+                    grant_id,
+                ),
+            )
+            conn.commit()
+            conn.close()
+
+            return self.send_json(
+                200,
+                {
+                    "txReference": tx_ref,
+                    "grantId": grant_id,
+                    "newBalanceEtb": new_balance,
+                    "settledDisplay": f"{quote['receive_amount']:.2f} {quote['receive_currency']}",
+                    "debitDisplay": f"{quote['debit_amount_etb']:,.2f} ETB",
+                    "counterparty": quote["receiver_pointer"],
+                    "foreignInfo": foreign_info,
+                    "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                },
+            )
+
+        # 3. Receive Incoming Funds (USD Remittance -> ETB or Local CBE)
+        if self.path == "/api/receive":
+            source = data.get("source", "remittance")
+            amt = float(data.get("amount", 0))
+            note = data.get("note", "Incoming Transfer").strip()
+            if amt <= 0:
+                return self.send_json(400, {"error": "Invalid incoming amount."})
+
+            if source == "remittance":
+                credited_etb = round(amt * FX_RATE, 2)
+                foreign_info = f"{amt:.2f} USD -> ETB @ {FX_RATE}"
+                counterparty = "$wallet.diaspora-fsp.org/sender"
+            else:
+                credited_etb = round(amt, 2)
+                foreign_info = "Local CBE Incoming"
+                counterparty = "CBE Peer Customer"
+
+            conn = get_db()
+            user = conn.execute("SELECT balance_etb FROM users WHERE user_id = 1").fetchone()
+            new_balance = round(user["balance_etb"] + credited_etb, 2)
+            tx_ref = f"FT{random.randint(2633700000, 2633799999)}"
+            grant_id = f"GNAP-IN-{random.randint(10000, 99999)}"
+
+            conn.execute("UPDATE users SET balance_etb = ? WHERE user_id = 1", (new_balance,))
+            conn.execute(
+                """INSERT INTO transactions
+                   (tx_reference, direction, title, counterparty, amount_etb, foreign_info, gnap_grant_id, webhook_event)
+                   VALUES (?, 'CREDIT', ?, ?, ?, ?, ?, 'incoming_payment.completed')""",
+                (tx_ref, note, counterparty, credited_etb, foreign_info, grant_id),
+            )
+            conn.commit()
+            conn.close()
+
+            return self.send_json(
+                200,
+                {
+                    "txReference": tx_ref,
+                    "creditedEtb": credited_etb,
+                    "newBalanceEtb": new_balance,
+                    "foreignInfo": foreign_info,
+                    "timestamp": datetime.now().strftime("%Y-%m-%d %H:%M"),
+                },
+            )
+
+        # 4. Reset Demo Database
+        if self.path == "/api/reset":
+            if os.path.exists(DB_PATH):
+                os.remove(DB_PATH)
+            init_db()
+            return self.send_json(200, {"status": "RESET_OK", "balanceEtb": 25000.00})
+
+        return self.send_json(404, {"error": "Endpoint not found"})
+
+
+if __name__ == "__main__":
+    init_db()
+    port = int(os.environ.get("PORT", 8080))
+    print(f"ScholarCare Pay Full-Stack Server running on http://localhost:{port}")
+    ThreadingHTTPServer(("0.0.0.0", port), ScholarCareHandler).serve_forever()

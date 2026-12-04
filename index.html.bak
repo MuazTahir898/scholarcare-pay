@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>ScholarCare Pay — CBE Mobile & Open Payments</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+
+  <header class="bank-header">
+    <div class="top-bar">
+      <div>
+        <span class="bank-tag">CBE Open Payments Bridge</span>
+        <h1>ScholarCare Pay</h1>
+      </div>
+      <button class="reset-pill" onclick="resetAccountData()">Reset Wallet</button>
+      <button id="edit-user-btn" onclick="openAccountSetup()" style="background:#0d9488;color:#fff;border:none;padding:6px 10px;border-radius:14px;font-size:11px;margin-left:6px;cursor:pointer;">Switch User</button>
+      <button id="logout-btn" onclick="logoutWallet()" style="background:#dc2626;color:#fff;border:none;padding:6px 10px;border-radius:14px;font-size:11px;margin-left:6px;cursor:pointer;">Logout</button>
+      <button id="role-btn" onclick="toggleDemoRole()" style="background:#0d9488;color:#fff;border:none;padding:6px 10px;border-radius:14px;font-size:11px;margin-left:6px;">Role: Student (Phone A)</button>
+    </div>
+
+    <div class="account-card">
+      <div class="acct-row">
+        <span class="acct-label">CBE Saving &bull; 1000482917463</span>
+        <button class="eye-btn" id="toggle-bal-btn" onclick="toggleBalance()">Hide</button>
+      </div>
+      <div class="balance-display" id="etb-balance">25,000.00 ETB</div>
+      <div class="acct-sub">
+        <span>Muaz Tahir Aliyi</span>
+        <span class="pointer-chip" onclick="copyPointer()">$wallet.cbe.et/muaz.tahir &#128203;</span>
+      </div>
+    </div>
+  </header>
+
+  <nav class="nav-tabs">
+    <button class="nav-btn active" id="nav-send" onclick="showTab('send')">Send / Pay</button>
+    <button class="nav-btn" id="nav-receive" onclick="showTab('receive')">Receive</button>
+    <button class="nav-btn" id="nav-history" onclick="showTab('history')">Statement</button>
+    <button class="nav-btn" id="nav-logs" onclick="showTab('logs')">ILP Logs</button>
+  </nav>
+
+  <section id="tab-send" class="tab-panel">
+    <div class="card">
+      <h2>Transfer & Cross-Border Payment</h2>
+
+      <label>Source Wallet / Bank (Open Payments Provider)</label>
+      <select id="provider-select" onchange="handleProviderChange()">
+        <option value="cbe">CBE Mobile Banking ($wallet.cbe.et/muaz.tahir)</option>
+        <option value="cbebirr">CBE Birr Wallet ($wallet.cbebirr.et/0923632598)</option>
+        <option value="telebirr">Telebirr SuperApp ($wallet.telebirr.et/0923632598)</option>
+        <option value="awash">Awash Birr / Bank ($wallet.awashbank.et/muaz.tahir)</option>
+      </select>
+
+      <label>Select Payment Type</label>
+      <select id="tx-type" onchange="handleTypeChange()">
+        <option value="scholarship">Foreign University Scholarship Fee (ETB &rarr; USD)</option>
+        <option value="hospital">JU Hospital Lab / Medical Bill (ETB Instant)</option>
+        <option value="cbe_transfer">CBE Account / Phone Transfer (ETB)</option>
+      </select>
+
+      <label>Saved Beneficiaries (Quick Fill)</label>
+      <select id="beneficiary-select" onchange="applyBeneficiary()">
+        <option value="">-- Choose Saved Recipient or Enter Below --</option>
+        <option value="uni_usa">MIT / Global Scholarship Portal ($wallet.global-uni.edu/fees)</option>
+        <option value="uni_eu">Erasmus Mundus Application ($wallet.erasmus-eu.org/apply)</option>
+        <option value="ju_lab">JU Specialized Hospital Lab ($wallet.cbe.et/ju-hospital-lab)</option>
+        <option value="adil">Adil Abde (CBE: 1000391827451)</option>
+      </select>
+
+      <label id="dest-label">Receiver Payment Pointer / Account</label>
+      <input type="text" id="dest-input" value="$wallet.global-uni.edu/scholarship-fees" />
+
+      <label id="amt-label">Scholarship Application Fee (USD)</label>
+      <input type="number" id="amt-input" value="50" min="1" step="any" />
+
+      <label>Payment Note / Reference</label>
+      <input type="text" id="note-input" value="Fall 2027 MSc Scholarship Application Fee" />
+
+      <button class="btn btn-primary" onclick="prepareQuote()">
+        Review & Get Live FX Quote
+      </button>
+
+      <div id="quote-panel" class="quote-box hidden">
+        <div class="q-line"><span>Recipient Gets:</span> <strong id="q-get">50.00 USD</strong></div>
+        <div class="q-line"><span>Exchange Rate:</span> <strong id="q-fx">1 USD = 128.50 ETB</strong></div>
+        <div class="q-line"><span>Open Payments Fee (0.4%):</span> <strong id="q-fee">25.70 ETB</strong></div>
+        <div class="q-line total"><span>Total Debit (CBE ETB):</span> <strong id="q-total">6,450.70 ETB</strong></div>
+        <button class="btn btn-gold" onclick="openPinModal()">
+          Confirm & Enter CBE PIN (GNAP)
+        </button>
+      </div>
+    </div>
+  </section>
+
+  <section id="tab-receive" class="tab-panel hidden">
+    <div class="card">
+      <h2>Receive Money & Payment Request</h2>
+      <p class="muted-text">Share your Open Payments address or create a payment request for family abroad (USD &rarr; ETB) or local CBE senders.</p>
+
+      <div class="qr-card">
+        <div class="qr-box">
+          <div class="qr-pattern">SCAN TO PAY<br/><strong>CBE &bull; ILP</strong></div>
+        </div>
+        <div class="pointer-full">$wallet.cbe.et/muaz.tahir</div>
+        <div class="acct-mini">CBE A/C: 1000482917463 &bull; Muaz Tahir Aliyi</div>
+      </div>
+
+      <h3>Simulate Incoming Transfer (Test Receive)</h3>
+      <label>Incoming Source</label>
+      <select id="recv-source">
+        <option value="remittance">Family Medical / Student Support from Abroad (USD &rarr; ETB)</option>
+        <option value="local_cbe">Peer Transfer from CBE Customer (ETB)</option>
+      </select>
+
+      <label id="recv-amt-label">Amount Sent by Sender (USD)</label>
+      <input type="number" id="recv-amt" value="40" min="1" />
+
+      <label>Sender Name / Note</label>
+      <input type="text" id="recv-note" value="Abdela Tahir - Urgent Medical & Study Support" />
+
+      <button class="btn btn-primary" onclick="simulateIncomingMoney()">
+        Receive Funds into CBE Account Now
+      </button>
+    </div>
+  </section>
+
+  <section id="tab-history" class="tab-panel hidden">
+    <div class="card">
+      <h2>CBE & Open Payments Statement</h2>
+      <div id="tx-list" class="tx-list"></div>
+    </div>
+  </section>
+
+  <section id="tab-logs" class="tab-panel hidden">
+    <div class="card">
+      <h2>Open Payments & Rafiki API Trace</h2>
+      <p class="muted-text">Real-time JSON payloads for <code>/incoming-payments</code>, <code>/quotes</code>, GNAP grants, and <code>/outgoing-payments</code>.</p>
+      <div class="log-box" id="protocol-log">System initialized. Ready for Open Payments transactions...</div>
+    </div>
+  </section>
+
+  <div class="modal-overlay" id="pin-modal">
+    <div class="modal">
+      <div class="modal-badge">CBE Identity Provider (IdP) &bull; GNAP</div>
+      <h3>Authorize Account Debit</h3>
+      <p id="modal-summary"></p>
+      <label>Enter 4-Digit CBE Mobile PIN (Demo: 1234)</label>
+      <input type="password" id="pin-field" maxlength="4" inputmode="numeric" placeholder="••••" />
+      <button class="btn btn-primary" onclick="executeTransfer()">Authorize & Settle Instantly</button>
+      <button class="btn btn-cancel" onclick="closePinModal()">Cancel</button>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="receipt-modal">
+    <div class="modal receipt-card">
+      <div class="paid-stamp">PAID &#10004;</div>
+      <h3>Transaction Successful</h3>
+      <div id="receipt-details" class="receipt-rows"></div>
+      <button class="btn btn-primary" onclick="closeReceiptModal()">Done</button>
+    </div>
+  </div>
+
+  <script src="app.js?v=5"></script>
+</body>
+</html>
