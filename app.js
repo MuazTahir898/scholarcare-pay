@@ -1003,3 +1003,71 @@ submitRegStep1 = async function() {
     }
   };
 })();
+
+
+// === INTERACTIVE HOME DASHBOARD HELPERS ===
+function updateHomeGreeting() {
+  const el = document.getElementById("home-greeting");
+  if (!el) return;
+  try {
+    const prof = typeof getActiveProfile === "function" ? getActiveProfile() : null;
+    const first = prof && prof.name ? prof.name.split(" ")[0] : "";
+    el.textContent = first ? `Welcome, ${first} 👋` : "Welcome to ScholarCare Pay";
+  } catch (e) {}
+}
+
+function updateHomeFx() {
+  const inp = document.getElementById("home-fx-usd");
+  const out = document.getElementById("home-fx-etb");
+  const feeEl = document.getElementById("home-fx-fee");
+  if (!inp || !out) return;
+  const usd = Math.max(0, parseFloat(inp.value) || 0);
+  const rate = typeof FX_RATE !== "undefined" ? FX_RATE : 126.5;
+  const base = usd * rate;
+  const fee = +(base * 0.004).toFixed(2);
+  const total = +(base + fee).toFixed(2);
+  out.textContent = total.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ETB";
+  if (feeEl) feeEl.textContent = `Includes 0.4% ILP bridge fee (${fee.toFixed(2)} ETB)`;
+}
+
+function quickStartPayment(mode) {
+  if (typeof showTab === "function") showTab("send");
+  const sel = document.getElementById("tx-type");
+  if (sel) {
+    sel.value = mode === "hospital" ? "hospital" : "scholarship";
+    sel.dispatchEvent(new Event("change"));
+  }
+}
+
+function applyFxQuoteToSend() {
+  const usd = document.getElementById("home-fx-usd")?.value || "50";
+  quickStartPayment("scholarship");
+  const amtInp = document.getElementById("tx-amount");
+  if (amtInp) {
+    amtInp.value = usd;
+    amtInp.dispatchEvent(new Event("input"));
+  }
+}
+
+function sandboxTopUp() {
+  try {
+    const prof = getActiveProfile();
+    prof.balance = +(Number(prof.balance || 0) + 5000).toFixed(2);
+    localStorage.setItem("sc_active_profile", JSON.stringify(prof));
+    if (typeof saveAccountToDevice === "function") saveAccountToDevice(prof);
+    if (typeof renderActiveProfile === "function") renderActiveProfile();
+    alert("Added 5,000.00 ETB sandbox test funds to your wallet!");
+  } catch (e) {}
+}
+
+document.addEventListener("DOMContentLoaded", () => {
+  updateHomeGreeting();
+  updateHomeFx();
+});
+const _origRenderProf = window.renderActiveProfile;
+if (typeof _origRenderProf === "function") {
+  window.renderActiveProfile = function() {
+    _origRenderProf();
+    updateHomeGreeting();
+  };
+}
