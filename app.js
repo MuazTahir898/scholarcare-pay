@@ -1332,3 +1332,111 @@ window.executeTransfer = async function() {
   pinEl.type = prevType;
   await triggerTransactionSms(summary.replace(/\s+/g, " ").trim());
 };
+
+// === V13: PHONE VERIFICATION AT SIGNUP + SMS INBOX & POST-TRANSFER ALERTS ===
+(function(){
+  const obPass2 = document.getElementById("ob-pass2");
+  if (obPass2 && !document.getElementById("phone-verify-box")) {
+    const oldPh = document.getElementById("ob-phone");
+    if (oldPh) oldPh.remove();
+    const box = document.createElement("div");
+    box.id = "phone-verify-box";
+    box.style.cssText = "background:#f0fdfa;border:1px solid #99f6e4;border-radius:12px;padding:10px;margin:8px 0;";
+    box.innerHTML = `
+      <div style="font-size:11.5px;font-weight:700;color:#0f766e;margin-bottom:6px;">&#128241; Mobile Number Verification (For Transaction SMS)</div>
+      <div style="display:flex;gap:6px;margin-bottom:6px;">
+        <input id="ob-phone" type="tel" placeholder="+251923632598" style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;margin:0;" />
+        <button type="button" id="send-phone-otp-btn" onclick="sendSignupPhoneOtp()" style="background:#0d9488;color:#fff;border:none;border-radius:9px;padding:8px 10px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;">Send SMS Code</button>
+      </div>
+      <div style="display:flex;gap:6px;">
+        <input id="ob-phone-code" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit SMS code" style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;margin:0;" />
+        <button type="button" onclick="verifySignupPhoneOtp()" style="background:#4a154b;color:#fde68a;border:none;border-radius:9px;padding:8px 12px;font-size:11.5px;font-weight:700;cursor:pointer;">Verify Phone</button>
+      </div>
+      <div id="phone-verify-status" style="font-size:11px;color:#475569;margin-top:5px;">Verify your phone number to receive instant transfer SMS alerts.</div>
+    `;
+    obPass2.parentNode.insertBefore(box, obPass2.nextSibling);
+  }
+})();
+
+window.__phoneVerified = false;
+async function sendSignupPhoneOtp(){
+  const phone = (document.getElementById("ob-phone")?.value || "").trim();
+  const st = document.getElementById("phone-verify-status");
+  if (!phone) { st.style.color = "#dc2626"; st.textContent = "Enter your Ethiopian mobile number first (e.g. +2519...)."; return; }
+  st.style.color = "#0f766e"; st.textContent = "Sending SMS verification code...";
+  try {
+    const r = await fetch("/api/send-phone-otp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone }) });
+    const d = await r.json();
+    if (!d.ok) { st.style.color = "#dc2626"; st.textContent = d.error || "Failed to send SMS."; return; }
+    localStorage.setItem("sc_user_phone", phone);
+    if (d.live_sms) {
+      st.textContent = "SMS sent to " + phone + "! Enter the 6-digit code.";
+    } else {
+      st.innerHTML = `SMS Gateway Sandbox &rarr; Code for <b>${phone}</b>: <b style="color:#4a154b;font-size:13px;">${d.demo_code}</b>`;
+      const ci = document.getElementById("ob-phone-code");
+      if (ci) ci.value = d.demo_code;
+    }
+  } catch (e) { st.textContent = "Network error sending phone code."; }
+}
+
+async function verifySignupPhoneOtp(){
+  const phone = (document.getElementById("ob-phone")?.value || "").trim();
+  const code = (document.getElementById("ob-phone-code")?.value || "").trim();
+  const st = document.getElementById("phone-verify-status");
+  if (!phone || !code) { st.style.color = "#dc2626"; st.textContent = "Enter phone number and 6-digit SMS code."; return; }
+  try {
+    const r = await fetch("/api/verify-phone-otp", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ phone, code }) });
+    const d = await r.json();
+    if (d.ok) {
+      window.__phoneVerified = true;
+      localStorage.setItem("sc_user_phone", phone);
+      localStorage.setItem("sc_phone_verified_" + phone, "1");
+      st.style.color = "#059669";
+      st.innerHTML = "&#9989; <b>Phone Verified!</b> Transaction SMS alerts active for " + phone;
+    } else {
+      st.style.color = "#dc2626";
+      st.textContent = d.error || "Invalid SMS code.";
+    }
+  } catch (e) { st.textContent = "Verification error."; }
+}
+
+const _v13Step1 = window.submitRegStep1;
+if (typeof _v13Step1 === "function") {
+  window.submitRegStep1 = async function(){
+    const phone = (document.getElementById("ob-phone")?.value || "").trim();
+    if (phone && !window.__phoneVerified) {
+      alert("Please tap 'Send SMS Code' and 'Verify Phone' to verify your mobile number first.");
+      return;
+    }
+    return _v13Step1.apply(this, arguments);
+  };
+}
+
+function saveSmsToInbox(phone, msg, tag){
+  const list = JSON.parse(localStorage.getItem("sc_sms_inbox") || "[]");
+  list.unshift({ phone, msg, tag, time: new Date().toLocaleString() });
+  localStorage.setItem("sc_sms_inbox", JSON.stringify(list.slice(0, 25)));
+}
+
+function openSmsInbox(){
+  const list = JSON.parse(localStorage.getItem("sc_sms_inbox") || "[]");
+  const curPhone = localStorage.getItem("sc_user_phone") || "+251923632598";
+  if (!list.length) {
+    const newPh = prompt("No SMS alerts yet. Confirm or update your verified mobile number for transaction SMS:", curPhone);
+    if (newPh && newPh.trim()) {
+      localStorage.setItem("sc_user_phone", newPh.trim());
+      alert("SMS Alert number set to: " + newPh.trim() + "\nMake any transfer to receive your instant SMS confirmation!");
+    }
+    return;
+  }
+  const formatted = list.slice(0, 5).map((x, i) => `${i+1}. [${x.time}] (${x.phone})\n${x.msg}`).join("\n\n");
+  alert("💬 ScholarCare Pay SMS Inbox (Latest 5):\n\n" + formatted);
+}
+
+const _v13Sms = window.triggerTransactionSms;
+window.triggerTransactionSms = async function(summaryText){
+  await _v13Sms(summaryText);
+  const phone = localStorage.getItem("sc_user_phone") || "+251923632598";
+  const txt = document.getElementById("sc-sms-text")?.textContent || summaryText;
+  saveSmsToInbox(phone, txt, "Delivered");
+};

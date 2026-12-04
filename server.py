@@ -91,6 +91,57 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
 
+        if self.path == "/api/send-phone-otp":
+            data = self._read_json()
+            phone = (data.get("phone") or "").strip()
+            if not phone:
+                return self._send_json(400, {"ok": False, "error": "Enter your mobile phone number."})
+            import random
+            code = f"{random.randint(100000, 999999)}"
+            conn = sqlite3.connect(DB_PATH)
+            cur = conn.cursor()
+            cur.execute("CREATE TABLE IF NOT EXISTS phone_otps (phone TEXT PRIMARY KEY, code TEXT, created_at TEXT)")
+            cur.execute("INSERT OR REPLACE INTO phone_otps (phone, code, created_at) VALUES (?, ?, datetime('now'))", (phone, code))
+            conn.commit()
+            conn.close()
+            sms_msg = f"ScholarCare Pay Phone Verification Code: {code}. Valid for 10 minutes."
+            afro = os.environ.get("AFROMESSAGE_TOKEN", "").strip()
+            geez = os.environ.get("GEEZSMS_TOKEN", "").strip()
+            live = False
+            import urllib.request, urllib.parse
+            if afro:
+                try:
+                    req = urllib.request.Request("https://api.afromessage.com/api/send", data=json.dumps({"to": phone, "message": sms_msg}).encode(), headers={"Authorization": f"Bearer {afro}", "Content-Type": "application/json"})
+                    urllib.request.urlopen(req, timeout=6)
+                    live = True
+                except Exception:
+                    pass
+            elif geez:
+                try:
+                    p = phone.lstrip("+")
+                    if p.startswith("09"): p = "251" + p[1:]
+                    q = urllib.parse.urlencode({"token": geez, "phone": p, "msg": sms_msg})
+                    urllib.request.urlopen(f"https://api.geezsms.com/api/v1/sms/send?{q}", timeout=6)
+                    live = True
+                except Exception:
+                    pass
+            return self._send_json(200, {"ok": True, "phone": phone, "live_sms": live, "demo_code": code if not live else None, "sms_preview": sms_msg})
+
+        if self.path == "/api/verify-phone-otp":
+            data = self._read_json()
+            phone = (data.get("phone") or "").strip()
+            code = (data.get("code") or "").strip()
+            conn = sqlite3.connect(DB_PATH)
+            cur = conn.cursor()
+            cur.execute("CREATE TABLE IF NOT EXISTS phone_otps (phone TEXT PRIMARY KEY, code TEXT, created_at TEXT)")
+            cur.execute("SELECT code FROM phone_otps WHERE phone=?", (phone,))
+            row = cur.fetchone()
+            conn.close()
+            if row and row[0] == code:
+                return self._send_json(200, {"ok": True, "verified": True})
+            return self._send_json(400, {"ok": False, "error": "Invalid phone SMS code. Check the SMS preview and try again."})
+
+
         if self.path == "/api/verify-password":
             data = self._read_json()
             email = (data.get("email") or "").strip().lower()
@@ -142,7 +193,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             conn = sqlite3.connect("scholarcare.db")
             conn.execute("""CREATE TABLE IF NOT EXISTS registered_wallets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                first_name TEXT, last_name TEXT, email TEXT UNIQUE,
+                first_name TEXT, last_name TEXT, email TEXT UNIQUE, phone TEXT,
                 password TEXT, role TEXT, org_name TEXT,
                 account_number TEXT, payment_pointer TEXT, balance_etb REAL
             )""")
@@ -167,7 +218,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             cur = conn.cursor()
             cur.execute("""CREATE TABLE IF NOT EXISTS registered_wallets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                first_name TEXT, last_name TEXT, email TEXT UNIQUE,
+                first_name TEXT, last_name TEXT, email TEXT UNIQUE, phone TEXT,
                 password TEXT, role TEXT, org_name TEXT,
                 account_number TEXT, payment_pointer TEXT, balance_etb REAL
             )""")
@@ -317,7 +368,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             conn = sqlite3.connect("scholarcare.db")
             conn.execute("""CREATE TABLE IF NOT EXISTS registered_wallets (
                 id INTEGER PRIMARY KEY AUTOINCREMENT,
-                first_name TEXT, last_name TEXT, email TEXT UNIQUE,
+                first_name TEXT, last_name TEXT, email TEXT UNIQUE, phone TEXT,
                 password TEXT, role TEXT, org_name TEXT,
                 account_number TEXT, payment_pointer TEXT, balance_etb REAL
             )""")

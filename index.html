@@ -71,7 +71,7 @@
           <span style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.6px;color:#0d9488;">Open Payments &bull; ILP Bridge</span>
           <h2 id="home-greeting" style="margin:2px 0 0;font-size:18px;color:#0f172a;">Welcome to ScholarCare Pay</h2>
         </div>
-        <button type="button" onclick="sandboxTopUp()" style="background:#0d9488;color:#fff;border:none;border-radius:10px;padding:7px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">+ Top Up ETB</button>
+        <button type="button" onclick="openSmsInbox()" style="background:#4a154b;color:#fde68a;border:none;border-radius:10px;padding:7px 9px;font-size:11px;font-weight:700;cursor:pointer;margin-right:4px;">&#128172; SMS</button><button type="button" onclick="sandboxTopUp()" style="background:#0d9488;color:#fff;border:none;border-radius:10px;padding:7px 10px;font-size:11px;font-weight:700;cursor:pointer;white-space:nowrap;">+ Top Up ETB</button>
       </div>
       <p style="font-size:12.5px;color:#475569;margin:0 0 12px;line-height:1.45;">
         Instant cross-border university scholarship payments in USD and local Ethiopian hospital settlements in ETB—powered by Interledger Open Payments.
@@ -261,7 +261,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=12"></script>
+  <script src="app.js?v=13"></script>
 <div id="qr-scanner-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.92);z-index:9999;align-items:center;justify-content:center;padding:16px;"><div style="background:#fff;border-radius:20px;max-width:360px;width:100%;padding:16px;text-align:center;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="color:#4a154b;">&#128247; Scan ScholarCare Wallet QR</strong><button type="button" onclick="closeQrScanner()" style="border:none;background:#f1f5f9;border-radius:8px;padding:4px 9px;font-weight:700;">&#10005;</button></div><div style="position:relative;height:210px;background:#0f172a;border-radius:14px;overflow:hidden;margin-bottom:10px;display:flex;align-items:center;justify-content:center;"><video id="qr-video" playsinline style="width:100%;height:100%;object-fit:cover;"></video><div style="position:absolute;width:145px;height:145px;border:3px solid #14b8a6;border-radius:14px;"></div></div><div id="qr-scan-status" style="font-size:12px;color:#475569;margin-bottom:10px;">Align QR code inside the teal frame.</div><div style="display:flex;gap:8px;"><button type="button" onclick="handleScannedQrPayload('openpayments://$wallet.cbe.et/jimma-referral-hospital?amount=1250')" style="flex:1;background:#0d9488;color:#fff;border:none;border-radius:10px;padding:10px;font-size:12px;font-weight:700;">Demo: Scan Hospital QR</button><button type="button" onclick="closeQrScanner()" style="background:#e2e8f0;border:none;border-radius:10px;padding:10px 14px;font-size:12px;font-weight:700;">Cancel</button></div></div></div>
 
 <div id="sc-sms-banner" style="display:none;position:fixed;top:12px;left:50%;transform:translateX(-50%);width:92%;max-width:410px;background:#0f172a;color:#f8fafc;border:1.5px solid #14b8a6;border-radius:16px;padding:12px 14px;z-index:99999;box-shadow:0 14px 30px rgba(0,0,0,0.4);">
