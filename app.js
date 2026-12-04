@@ -1071,3 +1071,44 @@ if (typeof _origRenderProf === "function") {
     updateHomeGreeting();
   };
 }
+
+
+// === INTERACTIVE BANK CARD CURRENCY FLIP ===
+let __cardShowUsd = false;
+function toggleCardCurrency() {
+  __cardShowUsd = !__cardShowUsd;
+  refreshCardEquiv();
+}
+
+function refreshCardEquiv() {
+  const balEl = document.getElementById("etb-balance");
+  const hintEl = document.getElementById("usd-equiv-hint");
+  if (!balEl) return;
+  try {
+    const prof = typeof getActiveProfile === "function" ? getActiveProfile() : null;
+    const etb = Number(prof && prof.balance !== undefined ? prof.balance : 0);
+    const rate = typeof FX_RATE !== "undefined" ? FX_RATE : 126.5;
+    const usd = etb / rate;
+    const hidden = balEl.textContent.includes("•") || balEl.textContent.includes("*");
+    if (hidden) {
+      if (hintEl) hintEl.textContent = "Balance hidden • Tap Show to view";
+      return;
+    }
+    if (__cardShowUsd) {
+      balEl.textContent = "$" + usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " USD";
+      if (hintEl) hintEl.textContent = "≈ " + etb.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ETB • Tap ETB ⇄ USD to switch";
+    } else {
+      balEl.textContent = etb.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " ETB";
+      if (hintEl) hintEl.textContent = "≈ $" + usd.toLocaleString("en-US", { minimumFractionDigits: 2, maximumFractionDigits: 2 }) + " USD • Instant ILP Settlement";
+    }
+  } catch (e) {}
+}
+
+document.addEventListener("DOMContentLoaded", refreshCardEquiv);
+const _prevRenderCard = window.renderActiveProfile;
+if (typeof _prevRenderCard === "function") {
+  window.renderActiveProfile = function() {
+    _prevRenderCard();
+    refreshCardEquiv();
+  };
+}
