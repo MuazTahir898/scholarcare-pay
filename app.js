@@ -890,3 +890,116 @@ submitRegStep1 = async function() {
     btn.disabled = false;
   }
 };
+
+
+// === FINAL INTERACTIVE WELCOME, RETURNING GREETING & BACKEND OTP VERIFY ===
+(function() {
+  if (!window.__scTouchReady) {
+    window.__scTouchReady = true;
+    const st = document.createElement("style");
+    st.textContent = `
+      @keyframes scRippleAnim {
+        0% { transform: translate(-50%, -50%) scale(0.2); opacity: 0.8; }
+        100% { transform: translate(-50%, -50%) scale(3); opacity: 0; }
+      }
+      .sc-touch-ripple {
+        position: fixed; width: 64px; height: 64px; border-radius: 50%;
+        pointer-events: none; z-index: 99999;
+        background: radial-gradient(circle, rgba(20,184,166,0.5) 0%, rgba(74,21,75,0.28) 60%, transparent 100%);
+        animation: scRippleAnim 0.65s ease-out forwards;
+      }
+      .sc-pill-btn { transition: transform 0.15s ease, background 0.2s ease; }
+      .sc-pill-btn:active { transform: scale(0.96); }
+    `;
+    document.head.appendChild(st);
+    document.addEventListener("pointerdown", e => {
+      const r = document.createElement("div");
+      r.className = "sc-touch-ripple";
+      r.style.left = e.clientX + "px";
+      r.style.top = e.clientY + "px";
+      document.body.appendChild(r);
+      setTimeout(() => r.remove(), 700);
+    }, { passive: true });
+  }
+
+  const _prevSave = window.saveAccountToDevice;
+  window.saveAccountToDevice = function(profile) {
+    if (profile && profile.name) {
+      localStorage.setItem("sc_last_user_name", profile.name);
+    }
+    if (typeof _prevSave === "function") _prevSave(profile);
+  };
+
+  const _prevOpenSaved = window.openSavedAccountsView;
+  window.openSavedAccountsView = function(lockedOut) {
+    if (typeof _prevOpenSaved === "function") _prevOpenSaved(lockedOut);
+    const accounts = typeof getSavedAccounts === "function" ? getSavedAccounts() : [];
+    const lastName = localStorage.getItem("sc_last_user_name") || (accounts[0] && accounts[0].name) || "";
+    const firstName = lastName ? lastName.split(" ")[0] : "";
+
+    const titleEl = document.getElementById("auth-modal-title");
+    if (titleEl) {
+      titleEl.textContent = firstName
+        ? `Welcome back, ${firstName}!`
+        : "Welcome to ScholarCare Pay";
+    }
+
+    const viewSaved = document.getElementById("view-saved-accounts");
+    if (viewSaved) {
+      const firstP = viewSaved.querySelector("p");
+      if (firstP) firstP.style.display = "none";
+
+      let intro = document.getElementById("sc-welcome-intro");
+      if (!intro) {
+        intro = document.createElement("div");
+        intro.id = "sc-welcome-intro";
+        viewSaved.insertBefore(intro, viewSaved.firstChild);
+      }
+      intro.style.cssText = "background:linear-gradient(135deg,#f8fafc 0%,#f0fdfa 100%);border:1px solid #99f6e4;border-radius:14px;padding:12px;margin-bottom:12px;";
+      intro.innerHTML = `
+        <div style="font-size:12.5px;color:#1e293b;line-height:1.45;margin-bottom:10px;">
+          ${firstName
+            ? `Good to see you again, <b>${lastName}</b>. Tap your saved wallet below to continue, or sign in with another account.`
+            : `<b>ScholarCare Open Payments</b> lets you pay foreign university scholarship fees in USD and settle Ethiopian hospital bills instantly in ETB.`}
+        </div>
+        <div style="display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px;">
+          <button type="button" class="sc-pill-btn" data-tip="Send instant cross-border university tuition & application fees in USD from your ETB wallet." style="flex:1;min-width:110px;padding:7px 8px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#4a154b;font-size:11px;font-weight:700;cursor:pointer;">🎓 Global Scholarships</button>
+          <button type="button" class="sc-pill-btn" data-tip="Pay hospital & clinic bills in Jimma and across Ethiopia in seconds via Open Payments." style="flex:1;min-width:110px;padding:7px 8px;border-radius:10px;border:1px solid #cbd5e1;background:#fff;color:#0d9488;font-size:11px;font-weight:700;cursor:pointer;">🏥 Hospital Care</button>
+        </div>
+        <div id="sc-intro-tip" style="font-size:11.5px;color:#0f766e;background:#ffffff;padding:8px 10px;border-radius:8px;border:1px dashed #5eead4;">
+          👆 Tap either button above to explore ScholarCare Pay.
+        </div>
+      `;
+      intro.querySelectorAll(".sc-pill-btn").forEach(btn => {
+        btn.onclick = () => {
+          intro.querySelector("#sc-intro-tip").textContent = btn.getAttribute("data-tip");
+          intro.querySelectorAll(".sc-pill-btn").forEach(b => b.style.background = "#fff");
+          btn.style.background = "#f0fdfa";
+        };
+      });
+    }
+  };
+
+  window.submitRegStep2 = async function() {
+    const code = document.getElementById("ob-code").value.trim();
+    if (!code || code.length !== 6) return showAuthError("Please enter the 6-digit activation code.");
+    showAuthError("");
+    try {
+      const res = await fetch("/api/verify-code", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email: pendingUser.email, code })
+      });
+      const data = await res.json();
+      if (!res.ok || !data.ok) {
+        return showAuthError(data.error || "Invalid activation code. Please try again.");
+      }
+      pendingUser.code = code;
+      hideAllAuthViews();
+      document.getElementById("auth-modal-title").textContent = "Account Role (Step 3 of 3)";
+      document.getElementById("view-reg-3").style.display = "block";
+    } catch (e) {
+      showAuthError("Server connection error while verifying code.");
+    }
+  };
+})();
