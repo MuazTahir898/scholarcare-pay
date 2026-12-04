@@ -340,7 +340,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             conn.execute("CREATE TABLE IF NOT EXISTS activation_codes (email TEXT PRIMARY KEY, code TEXT)")
             row = conn.execute("SELECT code FROM activation_codes WHERE email = ?", (email,)).fetchone()
             conn.close()
-            expected = str(row[0]).strip() if row else str(ACTIVATION_CODES.get(email, "")).strip()
+            expected = str(row[0]).strip() if row else ""
             valid = bool(code_in and expected and code_in == expected)
             self.send_response(200 if valid else 400)
             self.send_header("Content-Type", "application/json")
@@ -351,8 +351,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/send-code":
             import os, traceback, urllib.request, urllib.error
             try:
-                length = int(self.headers.get("Content-Length", 0))
-                data = json.loads(self.rfile.read(length) or "{}")
+                data = self._read_json()
                 email = str(data.get("email", "")).strip().lower()
                 otp = str(random.randint(100000, 999999))
                 conn = sqlite3.connect("scholarcare.db")
@@ -437,7 +436,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             conn.execute("CREATE TABLE IF NOT EXISTS activation_codes (email TEXT PRIMARY KEY, code TEXT)")
             row = conn.execute("SELECT code FROM activation_codes WHERE email = ?", (email,)).fetchone()
             conn.close()
-            expected = str(row[0]).strip() if row else str(ACTIVATION_CODES.get(email, "")).strip()
+            expected = str(row[0]).strip() if row else ""
             if not expected or code_in != expected:
                 self.send_response(400)
                 self.send_header("Content-Type", "application/json")
