@@ -58,19 +58,16 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
                 req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "ScholarCarePay-ILP/1.0"})
                 with urllib.request.urlopen(req, timeout=5) as resp:
                     meta = json.loads(resp.read().decode("utf-8"))
-                return self._send_json(200, {"ok": True, "live": True, "pointer": ptr, "wallet": meta})
-            except Exception as e:
+                out = {"ok": True, "live": True, "pointer": ptr, "wallet": meta}
+            except Exception:
                 host = clean.split("/")[0]
-                return self._send_json(200, {
-                    "ok": True, "live": False, "pointer": ptr,
-                    "wallet": {
-                        "id": "https://" + clean,
-                        "assetCode": "USD" if "uni" in clean or "interledger" in clean else "ETB",
-                        "assetScale": 2,
-                        "authServer": f"https://auth.{host}/",
-                        "resourceServer": f"https://{host}/"
-                    }
-                })
+                out = {"ok": True, "live": False, "pointer": ptr, "wallet": {"id": "https://" + clean, "assetCode": "USD" if ("uni" in clean or "interledger" in clean) else "ETB", "assetScale": 2, "authServer": f"https://auth.{host}/", "resourceServer": f"https://{host}/"}}
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps(out).encode())
+            return
+
 
         if self.path == "/api/account":
             conn = get_db()
@@ -91,41 +88,93 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
 
     def do_POST(self):
 
-        if self.path == "/api/send-phone-otp":
-            data = self._read_json()
-            phone = (data.get("phone") or "").strip()
-            if not phone:
-                return self._send_json(400, {"ok": False, "error": "Enter your mobile phone number."})
-            import random
-            code = f"{random.randint(100000, 999999)}"
-            conn = sqlite3.connect(DB_PATH)
-            cur = conn.cursor()
-            cur.execute("CREATE TABLE IF NOT EXISTS phone_otps (phone TEXT PRIMARY KEY, code TEXT, created_at TEXT)")
-            cur.execute("INSERT OR REPLACE INTO phone_otps (phone, code, created_at) VALUES (?, ?, datetime('now'))", (phone, code))
-            conn.commit()
-            conn.close()
-            sms_msg = f"ScholarCare Pay Phone Verification Code: {code}. Valid for 10 minutes."
-            afro = os.environ.get("AFROMESSAGE_TOKEN", "").strip()
-            geez = os.environ.get("GEEZSMS_TOKEN", "").strip()
-            live = False
-            import urllib.request, urllib.parse
-            if afro:
-                try:
-                    req = urllib.request.Request("https://api.afromessage.com/api/send", data=json.dumps({"to": phone, "message": sms_msg}).encode(), headers={"Authorization": f"Bearer {afro}", "Content-Type": "application/json"})
-                    urllib.request.urlopen(req, timeout=6)
-                    live = True
-                except Exception:
-                    pass
-            elif geez:
-                try:
-                    p = phone.lstrip("+")
-                    if p.startswith("09"): p = "251" + p[1:]
-                    q = urllib.parse.urlencode({"token": geez, "phone": p, "msg": sms_msg})
-                    urllib.request.urlopen(f"https://api.geezsms.com/api/v1/sms/send?{q}", timeout=6)
-                    live = True
-                except Exception:
-                    pass
-            return self._send_json(200, {"ok": True, "phone": phone, "live_sms": live, "demo_code": code if not live else None, "sms_preview": sms_msg})
+        if self.path in ("/api/send-phone-otp", "/api/verify-phone-otp", "/api/verify-password", "/api/send-sms"):
+            length = int(self.headers.get("Content-Length", 0))
+            data = json.loads(self.rfile.read(length) or "{}")
+            def reply(code, obj):
+                self.send_response(code)
+                self.send_header("Content-Type", "application/json")
+                self.end_headers()
+                self.wfile.write(json.dumps(obj).encode())
+
+            if self.path == "/api/send-phone-otp":
+                phone = (data.get("phone") or "").strip()
+                if not phone:
+                    return reply(400, {"ok": False, "error": "Enter your mobile phone number."})
+                import random, urllib.request, urllib.parse
+                code = f"{random.randint(100000, 999999)}"
+                conn = sqlite3.connect("scholarcare.db")
+                conn.execute("CREATE TABLE IF NOT EXISTS phone_otps (phone TEXT PRIMARY KEY, code TEXT, created_at TEXT)")
+                conn.execute("INSERT OR REPLACE INTO phone_otps (phone, code, created_at) VALUES (?, ?, datetime('now'))", (phone, code))
+                conn.commit()
+                conn.close()
+                sms_msg = f"ScholarCare Pay Verification Code: {code}. Valid for 10 mins."
+                afro = os.environ.get("AFROMESSAGE_TOKEN", "").strip()
+                geez = os.environ.get("GEEZSMS_TOKEN", "").strip()
+                live = False
+                if afro:
+                    try:
+                        req = urllib.request.Request("https://api.afromessage.com/api/send", data=json.dumps({"to": phone, "message": sms_msg}).encode(), headers={"Authorization": f"Bearer {afro}", "Content-Type": "application/json"})
+                        urllib.request.urlopen(req, timeout=6)
+                        live = True
+                    except Exception:
+                        pass
+                elif geez:
+                    try:
+                        p = phone.lstrip("+")
+                        if p.startswith("09"): p = "251" + p[1:]
+                        q = urllib.parse.urlencode({"token": geez, "phone": p, "msg": sms_msg})
+                        urllib.request.urlopen(f"https://api.geezsms.com/api/v1/sms/send?{q}", timeout=6)
+                        live = True
+                    except Exception:
+                        pass
+                return reply(200, {"ok": True, "phone": phone, "live_sms": live, "demo_code": code if not live else None})
+
+            if self.path == "/api/verify-phone-otp":
+                phone = (data.get("phone") or "").strip()
+                code = (data.get("code") or "").strip()
+                conn = sqlite3.connect("scholarcare.db")
+                conn.execute("CREATE TABLE IF NOT EXISTS phone_otps (phone TEXT PRIMARY KEY, code TEXT, created_at TEXT)")
+                row = conn.execute("SELECT code FROM phone_otps WHERE phone=?", (phone,)).fetchone()
+                conn.close()
+                if row and row[0] == code:
+                    return reply(200, {"ok": True, "verified": True})
+                return reply(400, {"ok": False, "error": "Invalid phone SMS code."})
+
+            if self.path == "/api/verify-password":
+                email = (data.get("email") or "").strip().lower()
+                pw = data.get("password") or ""
+                conn = sqlite3.connect("scholarcare.db")
+                row = conn.execute("SELECT password FROM registered_wallets WHERE lower(email)=?", (email,)).fetchone()
+                conn.close()
+                if not row or row[0] == pw:
+                    return reply(200, {"ok": True})
+                return reply(401, {"ok": False, "error": "Incorrect account password."})
+
+            if self.path == "/api/send-sms":
+                phone = (data.get("phone") or "").strip()
+                msg = (data.get("message") or "").strip()
+                afro = os.environ.get("AFROMESSAGE_TOKEN", "").strip()
+                geez = os.environ.get("GEEZSMS_TOKEN", "").strip()
+                import urllib.request, urllib.parse
+                if afro and phone:
+                    try:
+                        req = urllib.request.Request("https://api.afromessage.com/api/send", data=json.dumps({"to": phone, "message": msg}).encode(), headers={"Authorization": f"Bearer {afro}", "Content-Type": "application/json"})
+                        urllib.request.urlopen(req, timeout=6)
+                        return reply(200, {"ok": True, "provider": "AfroMessage", "live_sms": True})
+                    except Exception:
+                        pass
+                if geez and phone:
+                    try:
+                        p = phone.lstrip("+")
+                        if p.startswith("09"): p = "251" + p[1:]
+                        q = urllib.parse.urlencode({"token": geez, "phone": p, "msg": msg})
+                        urllib.request.urlopen(f"https://api.geezsms.com/api/v1/sms/send?{q}", timeout=6)
+                        return reply(200, {"ok": True, "provider": "GeezSMS", "live_sms": True})
+                    except Exception:
+                        pass
+                return reply(200, {"ok": True, "provider": "ScholarCare-SMS-Gateway", "live_sms": False})
+
 
         if self.path == "/api/verify-phone-otp":
             data = self._read_json()

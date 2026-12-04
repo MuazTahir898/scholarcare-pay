@@ -1440,3 +1440,27 @@ window.triggerTransactionSms = async function(summaryText){
   const txt = document.getElementById("sc-sms-text")?.textContent || summaryText;
   saveSmsToInbox(phone, txt, "Delivered");
 };
+
+// === V14: DYNAMIC PHONE VERIFICATION INJECTION VIA MUTATION OBSERVER ===
+function injectPhoneVerificationBox() {
+  const obPass2 = document.getElementById("ob-pass2");
+  if (!obPass2 || document.getElementById("phone-verify-box")) return;
+  const box = document.createElement("div");
+  box.id = "phone-verify-box";
+  box.style.cssText = "background:#f0fdfa;border:1.5px solid #5eead4;border-radius:12px;padding:10px;margin:10px 0;";
+  box.innerHTML = `
+    <div style="font-size:11.5px;font-weight:800;color:#0f766e;margin-bottom:6px;">&#128241; Verify Mobile Number (Required for SMS Alerts)</div>
+    <div style="display:flex;gap:6px;margin-bottom:6px;">
+      <input id="ob-phone" type="tel" placeholder="+251923632598" style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;margin:0;" />
+      <button type="button" onclick="sendSignupPhoneOtp()" style="background:#0d9488;color:#fff;border:none;border-radius:9px;padding:8px 10px;font-size:11.5px;font-weight:700;cursor:pointer;white-space:nowrap;">Send SMS Code</button>
+    </div>
+    <div style="display:flex;gap:6px;">
+      <input id="ob-phone-code" type="text" maxlength="6" inputmode="numeric" placeholder="6-digit SMS code" style="flex:1;padding:8px 10px;border:1px solid #cbd5e1;border-radius:9px;font-size:13px;margin:0;" />
+      <button type="button" onclick="verifySignupPhoneOtp()" style="background:#4a154b;color:#fde68a;border:none;border-radius:9px;padding:8px 12px;font-size:11.5px;font-weight:700;cursor:pointer;">Verify Phone</button>
+    </div>
+    <div id="phone-verify-status" style="font-size:11px;color:#475569;margin-top:5px;">Enter your mobile number and verify before continuing.</div>
+  `;
+  obPass2.parentNode.insertBefore(box, obPass2.nextSibling);
+}
+injectPhoneVerificationBox();
+new MutationObserver(injectPhoneVerificationBox).observe(document.body, { childList: true, subtree: true });
