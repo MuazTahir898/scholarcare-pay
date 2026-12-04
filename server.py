@@ -103,6 +103,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_POST(self):
+        import random
 
         if self.path in ("/api/send-phone-otp", "/api/verify-phone-otp", "/api/verify-password", "/api/send-sms"):
             length = int(self.headers.get("Content-Length", 0))
