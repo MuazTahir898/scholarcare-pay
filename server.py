@@ -351,7 +351,8 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
         if self.path == "/api/send-code":
             import os, traceback, urllib.request, urllib.error
             try:
-                data = self._read_json()
+                length = int(self.headers.get("Content-Length", 0))
+                data = json.loads(self.rfile.read(length) or "{}")
                 email = str(data.get("email", "")).strip().lower()
                 otp = str(random.randint(100000, 999999))
                 conn = sqlite3.connect("scholarcare.db", timeout=20)
