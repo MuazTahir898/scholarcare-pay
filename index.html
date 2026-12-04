@@ -190,7 +190,22 @@
         </div>
       </div>
 
-      <h3>Simulate Incoming Transfer (Test Receive)</h3>
+            <div style="background:#f0fdfa;border:1px solid #99f6e4;border-radius:14px;padding:12px;margin-top:12px;text-align:left;">
+        <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+          <strong style="font-size:12.5px;color:#0f766e;">&#127891; Scholarship / Medical Support Goal</strong>
+          <button type="button" onclick="editCrowdGoal()" style="background:#fff;border:1px solid #0d9488;color:#0d9488;border-radius:8px;padding:3px 8px;font-size:11px;font-weight:700;cursor:pointer;">Edit Goal</button>
+        </div>
+        <div id="crowd-title" style="font-size:12px;font-weight:700;color:#1e293b;margin-bottom:6px;">MSc Scholarship Application &amp; Medical Fund</div>
+        <div style="width:100%;height:10px;background:#cbd5e1;border-radius:999px;overflow:hidden;margin-bottom:6px;">
+          <div id="crowd-bar" style="width:45%;height:100%;background:linear-gradient(90deg,#4a154b,#0d9488);transition:width 0.3s ease;"></div>
+        </div>
+        <div style="display:flex;justify-content:space-between;align-items:center;font-size:11.5px;color:#334155;">
+          <span id="crowd-stats">2,850 / 6,350 ETB (45%)</span>
+          <button type="button" onclick="shareCrowdLink()" style="background:#4a154b;color:#fde68a;border:none;border-radius:8px;padding:5px 10px;font-size:11px;font-weight:700;cursor:pointer;">Share Link &#128279;</button>
+        </div>
+      </div>
+
+      <h3 style="margin-top:14px;">Simulate Incoming Transfer (Test Receive)</h3>
       <label>Incoming Source</label>
       <select id="recv-source">
         <option value="remittance">Family Medical / Student Support from Abroad (USD &rarr; ETB)</option>
@@ -241,11 +256,12 @@
       <div class="paid-stamp">PAID &#10004;</div>
       <h3>Transaction Successful</h3>
       <div id="receipt-details" class="receipt-rows"></div>
+      <button class="btn btn-primary" onclick="downloadOfficialReceipt()" style="background:#0d9488;margin-bottom:8px;">&#128196; Download Official ILP Receipt</button>
       <button class="btn btn-primary" onclick="closeReceiptModal()">Done</button>
     </div>
   </div>
 
-  <script src="app.js?v=10"></script>
+  <script src="app.js?v=11"></script>
 <div id="qr-scanner-modal" style="display:none;position:fixed;inset:0;background:rgba(15,23,42,0.92);z-index:9999;align-items:center;justify-content:center;padding:16px;"><div style="background:#fff;border-radius:20px;max-width:360px;width:100%;padding:16px;text-align:center;"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:10px;"><strong style="color:#4a154b;">&#128247; Scan ScholarCare Wallet QR</strong><button type="button" onclick="closeQrScanner()" style="border:none;background:#f1f5f9;border-radius:8px;padding:4px 9px;font-weight:700;">&#10005;</button></div><div style="position:relative;height:210px;background:#0f172a;border-radius:14px;overflow:hidden;margin-bottom:10px;display:flex;align-items:center;justify-content:center;"><video id="qr-video" playsinline style="width:100%;height:100%;object-fit:cover;"></video><div style="position:absolute;width:145px;height:145px;border:3px solid #14b8a6;border-radius:14px;"></div></div><div id="qr-scan-status" style="font-size:12px;color:#475569;margin-bottom:10px;">Align QR code inside the teal frame.</div><div style="display:flex;gap:8px;"><button type="button" onclick="handleScannedQrPayload('openpayments://$wallet.cbe.et/jimma-referral-hospital?amount=1250')" style="flex:1;background:#0d9488;color:#fff;border:none;border-radius:10px;padding:10px;font-size:12px;font-weight:700;">Demo: Scan Hospital QR</button><button type="button" onclick="closeQrScanner()" style="background:#e2e8f0;border:none;border-radius:10px;padding:10px 14px;font-size:12px;font-weight:700;">Cancel</button></div></div></div>
 </body>
 </html>

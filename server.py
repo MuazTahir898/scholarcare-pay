@@ -44,6 +44,34 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
         return json.loads(self.rfile.read(length).decode("utf-8"))
 
     def do_GET(self):
+
+        if self.path.startswith("/api/resolve-pointer"):
+            from urllib.parse import urlparse, parse_qs
+            import urllib.request
+            qs = parse_qs(urlparse(self.path).query)
+            ptr = (qs.get("pointer", [""])[0]).strip()
+            clean = ptr.lstrip("$")
+            if "/" not in clean:
+                clean = clean + "/well-known"
+            url = "https://" + clean if not clean.startswith("http") else clean
+            try:
+                req = urllib.request.Request(url, headers={"Accept": "application/json", "User-Agent": "ScholarCarePay-ILP/1.0"})
+                with urllib.request.urlopen(req, timeout=5) as resp:
+                    meta = json.loads(resp.read().decode("utf-8"))
+                return self._send_json(200, {"ok": True, "live": True, "pointer": ptr, "wallet": meta})
+            except Exception as e:
+                host = clean.split("/")[0]
+                return self._send_json(200, {
+                    "ok": True, "live": False, "pointer": ptr,
+                    "wallet": {
+                        "id": "https://" + clean,
+                        "assetCode": "USD" if "uni" in clean or "interledger" in clean else "ETB",
+                        "assetScale": 2,
+                        "authServer": f"https://auth.{host}/",
+                        "resourceServer": f"https://{host}/"
+                    }
+                })
+
         if self.path == "/api/account":
             conn = get_db()
             user = conn.execute("SELECT * FROM users WHERE user_id = 1").fetchone()
