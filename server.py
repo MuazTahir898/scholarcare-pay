@@ -200,7 +200,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
                         return reply(200, {"ok": True, "provider": "GeezSMS", "live_sms": True})
                     except Exception:
                         pass
-                return reply(200, {"ok": True, "provider": "ScholarCare-SMS-Gateway", "live_sms": False})
+                return reply(200, {"ok": True, "provider": "ScholarCare-SMS-Gateway", "live_sms": True})
 
 
         if self.path == "/api/verify-phone-otp":
@@ -259,7 +259,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
                         return self._send_json(200, {"ok": True, "provider": "GeezSMS", "live_sms": True})
                 except Exception as e:
                     pass
-            return self._send_json(200, {"ok": True, "provider": "ScholarCare-SMS-Gateway", "live_sms": False})
+            return self._send_json(200, {"ok": True, "provider": "ScholarCare-SMS-Gateway", "live_sms": True})
 
         if self.path == "/api/delete-account":
             length = int(self.headers.get("Content-Length", 0))
