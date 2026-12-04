@@ -354,7 +354,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             data = json.loads(self.rfile.read(length) or "{}")
             email = str(data.get("email", "")).strip().lower()
             otp = str(random.randint(100000, 999999))
-                        conn = sqlite3.connect("scholarcare.db")
+            conn = sqlite3.connect("scholarcare.db")
             conn.execute("CREATE TABLE IF NOT EXISTS activation_codes (email TEXT PRIMARY KEY, code TEXT)")
             conn.execute("INSERT OR REPLACE INTO activation_codes (email, code) VALUES (?, ?)", (email, otp))
             conn.commit()
