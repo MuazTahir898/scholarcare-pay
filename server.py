@@ -425,7 +425,7 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
             self.send_response(200)
             self.send_header("Content-Type", "application/json")
             self.end_headers()
-            self.wfile.write(json.dumps({"ok": True, "sent_real": sent_real, "demo_code": otp, "error": err_msg}).encode())
+            self.wfile.write(json.dumps({"ok": True, "sent_real": False, "demo_code": otp, "error": err_msg}).encode())
             return
 
         if self.path == "/api/register":
