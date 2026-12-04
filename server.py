@@ -45,6 +45,22 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
 
     def do_GET(self):
 
+        if self.path.startswith("/api/sms-outbox"):
+            conn = sqlite3.connect("scholarcare.db")
+            conn.execute("CREATE TABLE IF NOT EXISTS sms_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, message TEXT, sent INTEGER DEFAULT 0)")
+            rows = conn.execute("SELECT id, phone, message FROM sms_queue WHERE sent=0 ORDER BY id ASC LIMIT 10").fetchall()
+            if rows:
+                ids = ",".join(str(r[0]) for r in rows)
+                conn.execute(f"UPDATE sms_queue SET sent=1 WHERE id IN ({ids})")
+                conn.commit()
+            conn.close()
+            self.send_response(200)
+            self.send_header("Content-Type", "application/json")
+            self.end_headers()
+            self.wfile.write(json.dumps({"ok": True, "messages": [{"id": r[0], "phone": r[1], "message": r[2]} for r in rows]}).encode())
+            return
+
+
         if self.path.startswith("/api/resolve-pointer"):
             from urllib.parse import urlparse, parse_qs
             import urllib.request
@@ -109,6 +125,11 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
                 conn.commit()
                 conn.close()
                 sms_msg = f"ScholarCare Pay Verification Code: {code}. Valid for 10 mins."
+                conn = sqlite3.connect("scholarcare.db")
+                conn.execute("CREATE TABLE IF NOT EXISTS sms_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, message TEXT, sent INTEGER DEFAULT 0)")
+                conn.execute("INSERT INTO sms_queue (phone, message, sent) VALUES (?, ?, 0)", (phone, sms_msg))
+                conn.commit()
+                conn.close()
                 afro = os.environ.get("AFROMESSAGE_TOKEN", "").strip()
                 geez = os.environ.get("GEEZSMS_TOKEN", "").strip()
                 live = False
@@ -153,7 +174,13 @@ class ScholarCareHandler(SimpleHTTPRequestHandler):
 
             if self.path == "/api/send-sms":
                 phone = (data.get("phone") or "").strip()
-                msg = (data.get("message") or "").strip()
+                sms_msg = (data.get("message") or "").strip()
+                msg = sms_msg
+                conn = sqlite3.connect("scholarcare.db")
+                conn.execute("CREATE TABLE IF NOT EXISTS sms_queue (id INTEGER PRIMARY KEY AUTOINCREMENT, phone TEXT, message TEXT, sent INTEGER DEFAULT 0)")
+                conn.execute("INSERT INTO sms_queue (phone, message, sent) VALUES (?, ?, 0)", (phone, sms_msg))
+                conn.commit()
+                conn.close()
                 afro = os.environ.get("AFROMESSAGE_TOKEN", "").strip()
                 geez = os.environ.get("GEEZSMS_TOKEN", "").strip()
                 import urllib.request, urllib.parse
